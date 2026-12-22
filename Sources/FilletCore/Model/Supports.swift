@@ -38,7 +38,7 @@ public enum SupportsValue: String, CodingKey, CaseIterable, Identifiable, Hashab
             ("Overhang angle", .angle, 55, 10...89,
              "How far a surface may lean out before it gets fins, from vertical: a flat ceiling is 90°")
         case .spacing:
-            ("Spacing", .length, 8, 2...40,
+            ("Spacing", .length, 6, 2...40,
              "From fin to fin, centre to centre: the overhang's first layer bridges it, cleanly up to about 10 mm")
         case .thickness:
             ("Thickness", .length, 0.8, 0.2...5,
@@ -50,7 +50,7 @@ public enum SupportsValue: String, CodingKey, CaseIterable, Identifiable, Hashab
             ("Side gap", .length, 0.4, 0.1...3,
              "Air between a fin and the walls beside it")
         case .toothWidth:
-            ("Tooth width", .length, 0.8, 0.2...3,
+            ("Tooth width", .length, 1, 0.2...3,
              "Of the contact points that hold a fin and the part together: wider holds better and leaves a bigger mark")
         case .toothSpacing:
             ("Tooth spacing", .length, 5, 1...40,

@@ -103,7 +103,7 @@ struct SupportsToolTests {
         #expect(s == Supports(bodies: s.bodies, [.gap: "2 * layer", .sideGap: 0.5, .toothWidth: 1, .toothSpacing: 6, .foot: 0, .direction: 90]))
         #expect(s.bodies == [BodyRef(c.workspace.document.features[0].id)])
         let summary = try await c.ok("get_feature", ["feature": "Fins"])["summary"]?.string
-        #expect(summary == "fins every 8 under the overhangs of Shelf, gap=2 * layer side_gap=0.5 tooth_width=1 tooth_spacing=6 foot=0 direction=90")
+        #expect(summary == "fins every 6 under the overhangs of Shelf, gap=2 * layer side_gap=0.5 tooth_spacing=6 foot=0 direction=90")
         // In place, with the defaults again.
         let again = try await c.ok("supports", ["name": "Fins", "replace": true, "spacing": 6])
         #expect(again["step"]?["replaced"] == true)
@@ -292,7 +292,7 @@ struct SupportsReportingTests {
         let ws = sample.client.workspace
         let design = Report.design(ws, sample.model, detail: true)
         let step = try #require(design["steps"]?.array?.last)
-        #expect(step["type"] == "supports" && step["summary"] == "fins every 8 under the overhangs")
+        #expect(step["type"] == "supports" && step["summary"] == "fins every 6 under the overhangs")
         #expect(step["supports"]?["fins"] == 2 && step["supports"]?["overhangs"] == nil)
         #expect(step["warnings"] == [.string(warning)])
         #expect(design["steps"]?.array?.first?["warnings"] == nil)
@@ -302,7 +302,7 @@ struct SupportsReportingTests {
         let feature = try #require(ws.document.features.last)
         let full = try Report.feature(feature, sample.resolver)
         #expect(full["supports"]?["overhangs"]?.array?.count == 1 && full["warnings"] == [.string(warning)])
-        #expect(full["feature"]?["kind"]?["toothWidth"] == "0.8")
+        #expect(full["feature"]?["kind"]?["toothWidth"] == "1")
     }
 
     @Test func aStepWithoutFinsSaysWhyUnlessItsOwnWarningDoes() async throws {

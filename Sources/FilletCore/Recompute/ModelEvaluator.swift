@@ -24,6 +24,7 @@ public actor ModelEvaluator {
         var references: [UUID: [ResolvedReference?]] = [:]
         var supports: [UUID: SupportsReport] = [:]
         var stepWarnings: [UUID: [String]] = [:]
+        var checkedBodies: [UUID: [EvaluatedBody]] = [:]
         /// What each step a feature pattern can repeat did, recorded when it succeeds.
         var recipes: [UUID: FeatureRecipe] = [:]
         /// Each evaluated step's place in the timeline, so a feature pattern repeats its steps in
@@ -82,10 +83,15 @@ public actor ModelEvaluator {
         public var seconds: Double
     }
 
+    /// What supports steps know about the bodies they stand under.
+    private var supportEngine = SupportEngine()
+
     private let recordsTimings: Bool
     /// Features the last `evaluate` recomputed (cache hits are left out), in order.
     /// Only recorded when timing is on.
     public private(set) var lastStepTimings: [StepTiming] = []
+    /// Seconds each part of the last recomputed supports step took. Only recorded when timing is on.
+    public private(set) var lastSupportStages: [(name: String, seconds: Double)] = []
     /// Time the last `evaluate` spent tessellating display meshes. Only recorded when timing is on.
     public private(set) var lastMeshSeconds: Double = 0
     /// Shapes the last `evaluate` or `preview` had to tessellate (the rest had cached meshes).
@@ -163,6 +169,10 @@ public actor ModelEvaluator {
         model.references = state.references
         model.supports = state.supports
         model.stepWarnings = state.stepWarnings
+        model.checkedBodies = state.checkedBodies
+        for (step, report) in state.supports {
+            if let warning = Self.changedAfter(step, report, model, document) { model.stepWarnings[step, default: []].append(warning) }
+        }
         let meshStart = recordsTimings ? ContinuousClock.now : nil
         // A fillet or chamfer being edited picks on the bodies before it, and its picked edges are
         // theirs: mesh the bodies it changed as they were, so the viewport can tell which side of
@@ -197,6 +207,7 @@ public actor ModelEvaluator {
         texturedCache = [:]
         previousTexturedCache = [:]
         texturedBaseCache = [:]
+        supportEngine = SupportEngine()
     }
 
     /// Tessellation a textured body's display mesh starts from (see ``displayMeshes``): the
@@ -579,9 +590,27 @@ public actor ModelEvaluator {
             throw FeatureError("Supports need a body with overhangs before them")
         }
         if s.faces.isEmpty { for ref in s.bodies { _ = try bodyIndex(ref, state) } }
-        _ = try pickedFaces(s.faces, feature, &state)
-        _ = try s.settings(using: ev)
-        state.supports[feature.id] = SupportsReport()
+        let picked = try pickedFaces(s.faces, feature, &state)
+        let settings = try s.settings(using: ev)
+        let times = recordsTimings ? TextureStageTimes() : nil
+        let made = try supportEngine.fins(under: state.bodies, s, picked: s.faces.isEmpty ? nil : picked, settings, times: times)
+        if let times { lastSupportStages = times.stages }
+        state.supports[feature.id] = made.report
+        state.stepWarnings[feature.id] = made.warnings
+        state.checkedBodies[feature.id] = state.bodies.filter { !$0.isSupport }
+        guard let shape = made.shape else { return }
+        addBody(shape, ref: BodyRef(feature.id), feature, &state, name: "Supports", isSupport: true)
+    }
+
+    /// A warning when a later step changed a body that the fins of `step` hold: they fit what it was.
+    private static func changedAfter(_ step: UUID, _ report: SupportsReport, _ model: EvaluatedModel, _ document: Document) -> String? {
+        guard model.body(BodyRef(step)) != nil else { return nil }
+        for region in report.regions {
+            guard case .carried = region.outcome, !model.isCurrent(region.body, for: step) else { continue }
+            let name = model.body(region.body).flatMap { document.feature($0.lastFeature)?.name }
+            return "\(name.map { "“\($0)”" } ?? "A later step") changes the part after these fins, which fit its old shape: move this step behind it"
+        }
+        return nil
     }
 
     /// The faces `refs` find on their bodies as they are now, per body. Records how each was found,

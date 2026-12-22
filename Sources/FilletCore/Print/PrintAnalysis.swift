@@ -38,6 +38,11 @@ public struct PrintAnalysis: Sendable {
     public var overhangTriangles: [MeshTriangle]
     /// Total area of ``overhangTriangles`` in mm².
     public var overhangArea: Double
+    /// Overhangs that fins hold up, and so aren't in ``overhangTriangles``. Only filled in by
+    /// ``EvaluatedModel/printAnalysis(of:preset:overhangAngleDegrees:)``, which knows the fins.
+    public var carriedTriangles: [MeshTriangle] = []
+    /// Total area of ``carriedTriangles`` in mm².
+    public var carriedArea = 0.0
     /// Enclosed volume in mm³ (signed tetrahedra; meaningful for closed meshes).
     public var volume: Double
     /// Every mesh is closed and consistently oriented.
@@ -136,10 +141,15 @@ public struct PrintAnalysis: Sendable {
     }
 
     /// ``overhangTriangles`` put together per face, the largest first. `meshes` are the ones analysed.
-    public func overhangFaces(of meshes: [Mesh]) -> [OverhangFace] {
+    public func overhangFaces(of meshes: [Mesh]) -> [OverhangFace] { Self.faces(of: overhangTriangles, in: meshes) }
+
+    /// ``carriedTriangles`` put together per face, the largest first.
+    public func carriedFaces(of meshes: [Mesh]) -> [OverhangFace] { Self.faces(of: carriedTriangles, in: meshes) }
+
+    private static func faces(of triangles: [MeshTriangle], in meshes: [Mesh]) -> [OverhangFace] {
         struct Key: Hashable { var mesh, face: Int }
         var faces: [Key: OverhangFace] = [:]
-        for t in overhangTriangles {
+        for t in triangles {
             let mesh = meshes[t.mesh]
             guard mesh.triangleFaces.indices.contains(t.triangle) else { continue }
             let corners = (0..<3).map { SIMD3<Double>(mesh.positions[Int(mesh.indices[3 * t.triangle + $0])]) }

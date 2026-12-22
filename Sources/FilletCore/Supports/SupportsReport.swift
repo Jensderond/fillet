@@ -14,6 +14,15 @@ public struct SupportsReport: Hashable, Sendable {
     public var tallest = 0.0
     /// Every overhang found, also the ones left out.
     public var regions: [Region] = []
+    /// The directions the fins run in, each once, ascending: degrees from the X axis, below 180.
+    /// Under a round overhang they stand in a star, in many.
+    public var directions: [Double] = []
+    /// The narrowest and widest foot in mm; nil without feet.
+    public var footWidths: ClosedRange<Double>?
+    /// Degrees from vertical past which it looked for overhangs.
+    public var angle = 0.0
+    /// The bodies it looked at all over; empty when it only looked at picked faces.
+    public var checked: [BodyRef] = []
 
     public init(fins: Int = 0, teeth: Int = 0, footTeeth: Int = 0, tallest: Double = 0, regions: [Region] = []) {
         self.fins = fins; self.teeth = teeth; self.footTeeth = footTeeth; self.tallest = tallest; self.regions = regions
