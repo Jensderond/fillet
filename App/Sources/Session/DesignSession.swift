@@ -141,6 +141,9 @@ final class DesignSession {
     @ObservationIgnored var revealSketchAfterRecompute = false
     var showOverhangs = false
     var overhangAngle = 45.0
+    /// Exports take the fins of a Supports step along. Not saved: an "off" forgotten in the file
+    /// would leave them out of a later print.
+    var exportsSupports = true
     /// The document's file (nil until it has one: an unsaved Mac window).
     var fileURL: URL?
     /// The window this session's editor is in, to reach its document (see `DocumentNaming`).

@@ -45,8 +45,20 @@ struct ExportedFile: FileDocument {
 }
 
 extension DesignSession {
-    /// Visible bodies, the ones that get exported.
-    var exportBodies: [EvaluatedBody] { model.bodies.filter { !hiddenBodies.contains($0.ref) } }
+    /// The bodies that get exported: the visible ones, without the fins of a Supports step when those stay out.
+    var exportBodies: [EvaluatedBody] {
+        model.bodies.filter { !hiddenBodies.contains($0.ref) }.toExport(includingSupports: exportsSupports)
+    }
+
+    /// Whether fins go along in an export, as it would be made now: hidden ones don't. Turning it
+    /// on shows them again, so the switch never promises fins the file won't have.
+    var includesSupports: Bool {
+        get { exportBodies.contains(where: \.isSupport) }
+        set {
+            exportsSupports = newValue
+            if newValue { hiddenBodies.subtract(model.bodies.filter(\.isSupport).map(\.ref)) }
+        }
+    }
 
     var exportName: String { documentName ?? document.name ?? "Fillet Design" }
 
@@ -122,6 +134,15 @@ struct ExportMenu: View {
             #endif
             ForEach(ExportFormat.allCases) { f in
                 Button(f.title) { export(f) }
+            }
+            if session.model.bodies.contains(where: \.isSupport) {
+                // For every way out above, Bambu Studio's too.
+                Section(session.includesSupports ? "Turn the slicer's own supports off" : "The part goes without its fins") {
+                    Toggle(isOn: $session.includesSupports) { Label("Include supports", systemImage: Supports.toolSymbol) }
+                        #if os(iOS)
+                        .menuActionDismissBehavior(.disabled)  // a format comes next
+                        #endif
+                }
             }
         } label: {
             if busy { ProgressView().controlSize(.small) } else { Label("Export", systemImage: "square.and.arrow.up") }
