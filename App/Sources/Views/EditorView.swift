@@ -193,10 +193,10 @@ struct EditorContent: View {
         // Only show "Updating" when a recompute takes long enough to notice.
         .task(id: session.isRecomputing) {
             guard session.isRecomputing else { showUpdating = false; return }
-            // A texture being tuned always takes a while to rebuild, and until it has, the viewport
-            // still shows the previous relief: say so at once, so a new profile or size isn't
+            // A texture or fins being tuned always take a while to rebuild, and until they have, the
+            // viewport still shows the previous ones: say so at once, so a new profile or size isn't
             // mistaken for the old one.
-            if session.editingKind != "texture" { try? await Task.sleep(for: .milliseconds(180)) }
+            if session.editingKind != "texture", session.editingKind != "supports" { try? await Task.sleep(for: .milliseconds(180)) }
             if session.isRecomputing { showUpdating = true }
         }
     }
@@ -434,6 +434,7 @@ struct EditorContent: View {
         case .faces:
             if session.editingKind == "pressPull" { return ("\(pick) faces to move, or again to drop them", "hand.tap", "pick") }
             if session.editingKind == "texture" { return ("\(pick) faces to texture, or again to drop them", "hand.tap", "pick") }
+            if session.editingKind == "supports" { return ("\(pick) overhanging faces to add or drop them", "hand.tap", "pick") }
             return ("\(pick) faces to remove them", "hand.tap", "pick")
         case .singleFace: return ("\(pick) the face that should touch the bed", "hand.tap", "pick")
         case .bodies: return ("\(pick) bodies to add or remove them", "hand.tap", "pick")

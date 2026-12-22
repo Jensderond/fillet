@@ -292,12 +292,13 @@ extension DesignSession {
         }
     }
 
-    /// The faces the shell or press pull being edited has picked.
+    /// The faces the step being edited (shell, press pull, texture, supports) has picked.
     private var editingFaceRefs: [FaceRef] {
         switch editingFeature?.kind {
         case .shell(let s): s.removeFaces
         case .pressPull(let p): p.faces
         case .texture(let t): t.faces
+        case .supports(let s): supportedFaces(s)
         default: []
         }
     }

@@ -149,7 +149,8 @@ extension DesignSession {
             parts.append("\(editingFeature?.name ?? "Sketch"), \(shapes) \(shapes == 1 ? "shape" : "shapes")")
         }
         if choosingSketchPlane { parts.append("Origin planes shown: pick one, or a flat face, for the new sketch") }
-        let bodies = model.bodies.filter { !hiddenBodies.contains($0.ref) }
+        // Fins aren't one of the design's bodies; their step says what they do.
+        let bodies = model.bodies.filter { !hiddenBodies.contains($0.ref) && !$0.isSupport }
         if let b = visibleBodyBounds {
             let s = b.size
             parts.append("\(bodies.count) \(bodies.count == 1 ? "body" : "bodies"), \(mm(s.x)) × \(mm(s.y)) × \(mm(s.z)) mm")
@@ -163,6 +164,9 @@ extension DesignSession {
         case .hole(let h): parts.append(h.centers.isEmpty ? "\(Theme.Copy.pick) a flat face to place a hole" : "\(h.centers.count) \(h.centers.count == 1 ? "hole" : "holes") placed")
         case .pressPull(let p): picked(p.faces.count, "face").map { parts.append($0) }
         case .texture(let t): picked(t.faces.count, "face").map { parts.append($0) }
+        case .supports(let s):
+            picked(s.faces.count, "face").map { parts.append($0) }
+            supportsReport(editing?.feature).map { parts.append($0.headline) }
         case .extrude(let e): picked(e.regions.count, "profile").map { parts.append($0) }
         case .revolve(let r): picked(r.regions.count, "profile").map { parts.append($0) }
         default:

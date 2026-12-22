@@ -15,7 +15,7 @@ enum PickMode: Equatable {
     case regions(sketch: UUID)
     /// Choosing edges (fillet, chamfer).
     case edges
-    /// Choosing faces (shell, press pull).
+    /// Choosing faces (shell, press pull, texture, supports).
     case faces
     /// Choosing a single face (lay flat).
     case singleFace
@@ -42,7 +42,7 @@ extension DesignSession {
         case .extrude(let e): return .regions(sketch: e.sketch)
         case .revolve(let r): return .regions(sketch: r.sketch)
         case .fillet, .chamfer: return .edges
-        case .shell, .pressPull, .texture: return .faces
+        case .shell, .pressPull, .texture, .supports: return .faces
         case .layFlat: return .singleFace
         case .hole: return .holePoints
         // A feature pattern picks its steps in the timeline, not bodies in the viewport.
@@ -84,13 +84,20 @@ extension DesignSession {
             }
             var shown = SceneBody(
                 id: body.ref.feature, mesh: mesh, version: body.displayVersion,
-                color: document.bodyColors[body.ref].flatMap(ViewportColor.init(hexString:)),
+                color: body.displayColor(in: document).flatMap(ViewportColor.init(hexString:)),
                 visible: !hiddenBodies.contains(body.ref), highlight: highlight)
             // A textured body keeps its edges but not the silhouettes of its relief.
             shown.showsSilhouettes = body.textures.isEmpty
             // Only the relief fades: it's what takes the time to rebuild, and the faces it's on
             // say which texture is out of date.
             if stale.contains(body.ref) { shown.fadedFaces = texturedFaces(of: body) }
+            if body.isSupport, editingSupports != nil {
+                // Taps go through the fins to the overhang they stand in front of.
+                shown.pickable = false
+                if fadesStaleRelief, body.ref.feature == editing?.feature, isEditedSupportsUpdating {
+                    shown.fadedFaces = Set(0..<body.shape.faceCount)
+                }
+            }
             scene.bodies.append(shown)
         }
         scene.selection = selected.union(editingSelectionTargets())
@@ -182,6 +189,8 @@ extension DesignSession {
             }
         case .pressPull(let p):
             targets.formUnion(pressPullSelectionTargets(p))
+        case .supports(let s):
+            targets.formUnion(supportsHighlight(s).targets)
         // A texture's faces aren't tinted: the live texture on them shows what is picked, and a
         // selection tint would hide the very relief being tuned.
         default: break
@@ -444,6 +453,7 @@ extension DesignSession: ViewportDelegate {
             toggleEditingEdge(body: BodyRef(bodyID), displayedEdge: index)
         case .faces, .singleFace:
             guard case .face(let bodyID, let index) = target else { return }
+            if let reason = supportsRefusal(body: BodyRef(bodyID), displayedFace: index) { message = ToastMessage(reason); return }
             toggleEditingFace(body: BodyRef(bodyID), displayedFace: index, single: pickMode == .singleFace)
         case .bodies:
             guard let bodyID = target?.bodyID else { return }

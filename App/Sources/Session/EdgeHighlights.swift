@@ -22,6 +22,8 @@ extension DesignSession {
             }
         case .hole:
             result += holeMarkers()
+        case .supports(let s):
+            result += supportsHighlight(s).outlines
         default:
             break
         }

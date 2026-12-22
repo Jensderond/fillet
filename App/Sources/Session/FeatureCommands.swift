@@ -450,6 +450,10 @@ extension DesignSession {
                 guard t.body == body else { return }
                 if let i = t.faces.firstIndex(of: ref) { t.faces.remove(at: i) } else { t.faces.append(ref) }
                 feature.kind = .texture(t)
+            case .supports(var s):
+                guard supportsRefusal(body: body, displayedFace: index) == nil else { return }
+                toggleSupportedFace(ref, in: &s)
+                feature.kind = .supports(s)
             case .layFlat:
                 guard single, let before = model.bodyBefore(body)?.shape,
                     let i = ReferenceResolver.resolve(ref.signature, in: before.faceInfos), before.facePlane(i) != nil

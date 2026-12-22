@@ -234,9 +234,15 @@ extension CurveType {
     }
 }
 
-/// One check in the print summary.
-private struct CheckRow: View {
-    enum State { case ok, warn, bad }
+/// One check in the print summary, or one thing a step found.
+struct CheckRow: View {
+    enum State {
+        case ok, warn, bad
+        /// Good to know, nothing to check.
+        case info
+        /// Being worked out again: a spinner, with the last answer still readable.
+        case busy
+    }
     let state: State
     let title: String
     let detail: String
@@ -248,12 +254,18 @@ private struct CheckRow: View {
         // instead of wrapping word by word beside it.
         let stacked = typeSize.isAccessibilitySize
         HStack(alignment: stacked ? .firstTextBaseline : .center, spacing: Theme.Space.m) {
-            Image(systemName: state == .ok ? "checkmark.circle.fill" : state == .warn ? "exclamationmark.triangle.fill" : "xmark.octagon.fill")
-                .font(.system(size: 15))
-                .foregroundStyle(state == .ok ? Theme.ok : state == .warn ? Theme.warn : Theme.danger)
-                .accessibilityHidden(true)
+            Group {
+                if state == .busy {
+                    // Spans the glyph's width, so the text doesn't move when it takes over.
+                    Image(systemName: "checkmark.circle.fill").hidden().overlay { ProgressView().controlSize(.mini) }
+                } else {
+                    Image(systemName: symbol).foregroundStyle(tint)
+                }
+            }
+            .font(.system(size: 15))
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(Theme.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(title).font(Theme.body.weight(.semibold)).foregroundStyle(state == .busy ? Theme.inkSecondary : Theme.ink)
                 Text(detail).font(Theme.caption.monospacedDigit()).foregroundStyle(Theme.inkSecondary)
                 if stacked, let action {
                     Button(action.0, action: action.1).buttonStyle(InlineButtonStyle()).padding(.top, Theme.Space.xs)
@@ -266,6 +278,24 @@ private struct CheckRow: View {
         }
         .padding(.horizontal, Theme.Space.m)
         .padding(.vertical, Theme.Space.m)
+    }
+
+    private var symbol: String {
+        switch state {
+        case .ok, .busy: "checkmark.circle.fill"
+        case .warn: "exclamationmark.triangle.fill"
+        case .bad: "xmark.octagon.fill"
+        case .info: "info.circle.fill"
+        }
+    }
+
+    private var tint: Color {
+        switch state {
+        case .ok: Theme.ok
+        case .warn: Theme.warn
+        case .bad: Theme.danger
+        case .info, .busy: Theme.inkTertiary
+        }
     }
 }
 

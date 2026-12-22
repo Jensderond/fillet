@@ -254,7 +254,7 @@ struct FeatureInspector: View {
         case .hole(let h): HoleInspector(hole: h, evaluator: ev, set: { set(.hole($0)) }, applyPreset: { session.applyHolePreset($0) })
         case .pressPull(let p): PressPullInspector(session: session, pressPull: p)
         case .texture(let t): TextureInspector(session: session, texture: t)
-        case .supports: Hint("Fins that hold up overhangs while they print, and snap off after.")
+        case .supports(let s): SupportsInspector(session: session, supports: s)
         case .primitive(let p): primitive(p)
         case .combine(let c): combine(c)
         case .move(let m): move(m)
@@ -690,6 +690,32 @@ struct TangentChainToggle: View {
     }
 }
 
+/// "Updating texture…" with a spinner while a slow step is being rebuilt: until it lands the
+/// viewport shows the previous result, which a new value mustn't be mistaken for.
+struct UpdatingBadge: View {
+    /// What is updating: "texture".
+    let what: String
+    let shown: Bool
+
+    var body: some View {
+        ZStack {
+            if shown {
+                HStack(spacing: Theme.Space.xs) {
+                    ProgressView().controlSize(.mini)
+                    Text("Updating \(what)…")
+                }
+                .font(Theme.caption.weight(.medium))
+                .foregroundStyle(Theme.inkSecondary)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Updating \(what)")
+                .automationMarker("\(what)-updating")
+                .transition(.opacity)
+            }
+        }
+        .animation(shown ? Theme.Motion.enter : Theme.Motion.exit, value: shown)
+    }
+}
+
 /// Guidance or a printing tip, quiet enough to ignore.
 struct Hint: View {
     let text: Text
@@ -715,7 +741,11 @@ struct SelectionCount: View {
     let noun: String
     let plural: String
     let hint: String
-    let clear: () -> Void
+    /// Instead of "3 faces picked", for things Fillet picked itself.
+    var title: String?
+    var clearTitle = "Clear"
+    /// Nil: there is nothing to clear.
+    let clear: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -729,7 +759,7 @@ struct SelectionCount: View {
                     .foregroundStyle(count > 0 ? Theme.select : Theme.inkTertiary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(count == 0 ? "Pick \(plural)" : "\(count) \(count == 1 ? noun : plural) picked")
+                    Text(title ?? (count == 0 ? "Pick \(plural)" : "\(count) \(count == 1 ? noun : plural) picked"))
                         .font(Theme.body.weight(.semibold))
                         .foregroundStyle(Theme.ink)
                         .contentTransition(.numericText())
@@ -739,8 +769,8 @@ struct SelectionCount: View {
             }
             .accessibilityElement(children: .combine)
             if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-            if count > 0 {
-                Button("Clear", action: clear).buttonStyle(InlineButtonStyle(tint: Theme.selectInk))
+            if let clear, count > 0 || title != nil {
+                Button(clearTitle, action: clear).buttonStyle(InlineButtonStyle(tint: Theme.selectInk))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -808,7 +838,7 @@ extension FeatureKind {
         case .shell: "cube.transparent"
         case .pressPull: "arrow.up.and.down.square"
         case .texture: TextureCatalog.toolSymbol
-        case .supports: "table.furniture"
+        case .supports: Supports.toolSymbol
         case .primitive(let p):
             switch p.kind {
             case .box: "cube"
@@ -843,7 +873,7 @@ extension FeatureKind {
         case .shell: "Hollows a body"
         case .pressPull: "Moves faces in or out"
         case .texture(let t): "\(TextureCatalog.pattern(t.pattern)?.displayName ?? t.pattern.rawValue) surface texture"
-        case .supports: "Fins under overhangs that snap off"
+        case .supports: "Snap-off fins under overhangs"
         case .primitive(let p): "\(p.kind.rawValue.capitalized) solid"
         case .combine: "Joins, cuts or intersects bodies"
         case .move: "Moves and rotates bodies"
