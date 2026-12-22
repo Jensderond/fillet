@@ -47,6 +47,10 @@ struct FinnedShelf {
     }
 
     var resolver: Resolver { Resolver(document: client.workspace.document, model: model) }
+
+    func check(_ bodies: [EvaluatedBody]? = nil, angle: Double = 45) -> JSONValue {
+        Report.printCheck(bodies ?? model.bodies, resolver, angle: angle)
+    }
 }
 
 @Suite("Supports tool")
@@ -208,6 +212,30 @@ struct SupportsToolTests {
         #expect(throws: ToolError.self) { try FilletTools.repoint(&again, edges: nil, faces: "all", body: "Fins", r) }
     }
 
+    /// The whole way with the fins Fillet makes: they are reported, carry the ceiling in the print
+    /// check, and go along or stay out of an export. (Drop the wrapper once the step makes fins.)
+    @Test func realFinsCarryTheCeiling() async throws {
+        let c = try await shelf()
+        let r = try await c.ok("supports", ["name": "Fins"])
+        let check = try await c.ok("check_print"), design = try await c.ok("get_design")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("supports-\(UUID().uuidString).stl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        func export(_ args: [String: JSONValue]) async throws -> JSONValue {
+            try await c.ok("export", .object(args.merging(["format": "stl", "path": .string(url.path)]) { a, _ in a }))
+        }
+        let all = try await export([:]), part = try await export(["bodies": "Shelf"]), bare = try await export(["supports": false])
+        withKnownIssue("The step makes no fins yet", isIntermittent: true) {
+            #expect(r["supports"]?["fins"]?.int ?? 0 > 1)
+            #expect(r["supports"]?["unsupported_area_mm2"] == 0 && r["design"]?["warnings"] == nil)
+            #expect(r["changed_bodies"]?.array?.map { $0["name"] } == ["Fins"])
+            #expect(design["bodies"]?.array?.map { $0["snap_off_fins"] } == [nil, true])
+            #expect(check["open_overhang_area_mm2"] == 0 && check["overhang_area_mm2"] == 1100)
+            #expect(check["overhangs"]?.array?.map { $0["carried_by"] } == ["Fins"])
+            #expect(all["body_names"] == ["Shelf", "Fins"] && all["fins_left_out"] == nil)
+            #expect(part["fins_left_out"] == ["Fins"] && bare["fins_left_out"] == ["Fins"])
+        }
+    }
+
     /// The bare part for a slicer's own supports, in each format.
     @Test func exportsWithOrWithoutFins() async throws {
         let c = try await shelf()
@@ -287,6 +315,44 @@ struct SupportsReportingTests {
         #expect(Report.withoutFins(feature, sample.model)?.contains("print without them") == true)
         sample.model.stepWarnings[sample.step] = ["No overhangs found"]
         #expect(Report.withoutFins(feature, sample.model) == nil)
+    }
+
+    /// `check_print` tells overhangs that fins hold up from the ones that are still a problem.
+    @Test func thePrintCheckKnowsWhatFinsCarry() async throws {
+        var sample = try await FinnedShelf()
+        let part = try #require(sample.model.body(sample.shelf))
+        let r = sample.check()
+        #expect(r["overhang_area_mm2"] == 1100 && r["open_overhang_area_mm2"] == 0)
+        #expect(r["overhangs"]?.array?.map { $0["carried_by"] } == ["Fins"])
+        #expect(r["bodies"] == ["Shelf", "Fins"] && r["watertight"] == true)
+        // Without its fins, hidden or not asked for, the ceiling is open again.
+        let bare = sample.check([part])
+        #expect(bare["open_overhang_area_mm2"] == 1100 && bare["overhangs"]?.array?.first?["carried_by"] == nil)
+        let volume = try #require(r["volume_mm3"]?.number), bareVolume = try #require(bare["volume_mm3"]?.number)
+        #expect(volume > bareVolume)
+
+        sample.report([sample.region(.leftOut(.bridge))])
+        let bridge = sample.check()
+        #expect(bridge["open_overhang_area_mm2"] == 0 && bridge["overhangs"]?.array?.first?["prints_without_fins"] == "is narrow enough to bridge")
+        // One face with a part that got no fins is still a problem.
+        sample.report([sample.region(.carried(fins: 2)), sample.region(.leftOut(.noRoom), area: 30)])
+        #expect(sample.check()["open_overhang_area_mm2"] == 1100)
+        // The part has changed since: its faces are numbered anew and may have moved off the fins.
+        sample.report([sample.region(.carried(fins: 2))])
+        let i = try #require(sample.model.bodies.firstIndex { $0.ref == sample.shelf })
+        sample.model.bodies[i].lastFeature = sample.step
+        #expect(sample.check()["open_overhang_area_mm2"] == 1100)
+    }
+
+    @Test func whatLeansOutOnTheFinsIsMeantTo() async throws {
+        var sample = try await FinnedShelf()
+        // Fins standing on a part, a layer above it: their undersides hang free.
+        let raised = try Shape.box(corner: Vec3(-15, -15, 5), size: Vec3(0.8, 21, 19.8))
+        let i = try #require(sample.model.bodies.firstIndex { $0.isSupport })
+        sample.model.bodies[i].shape = raised
+        sample.model.meshes[sample.model.bodies[i].ref] = try raised.tessellate(linearDeflection: 0.1, angularDeflection: 0.3)
+        let r = sample.check()
+        #expect(r["overhang_area_mm2"] == 1100 && r["open_overhang_area_mm2"] == 0 && r["overhangs"]?.array?.count == 1)
     }
 
     @Test func finsAreDrawnInTheirOwnColour() async throws {

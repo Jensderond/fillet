@@ -263,39 +263,16 @@ struct FilletTools {
     private var checkPrint: MCPTool {
         MCPTool(
             name: "check_print", title: "Check printability",
-            description: "Print check for the visible bodies (or just `bodies`) on the selected printer: fits on the bed, size, overhang area beyond the angle and the faces it is on (largest first: where, and how steep), watertightness (open and non-manifold edge counts), PLA grams if printed solid.",
+            description: "Print check for the visible bodies (or just `bodies`) on the selected printer: fits on the bed, size, overhang area beyond the angle and the faces it is on (largest first: where, and how steep), watertightness (open and non-manifold edge counts), PLA grams if printed solid. With a Supports step, `carried_by` marks the faces its fins hold up; they come last, and open_overhang_area_mm2 leaves them out.",
             inputSchema: Self.object(["overhang_angle": Self.number("Overhang threshold in degrees from vertical (default 45)"),
                                       "bodies": Self.outputBodies]),
             readOnly: true
         ) { args in
             let ws = try host.requireCurrent()
             let model = await ws.evaluated()
-            let r = Resolver(document: ws.document, model: model)
             let bodies = try Self.outputBodies(Args(args), ws, model)
-            let meshes = bodies.map { model.meshes[$0.ref] ?? .empty }
-            let preset = ws.document.printerPreset
-            let angle = Args(args).double("overhang_angle") ?? 45
-            let p = PrintAnalysis.analyze(meshes: meshes, preset: preset, overhangAngleDegrees: angle)
-            let overhangs = p.overhangFaces(of: meshes)
-            var out: [String: JSONValue] = [
-                "printer": .string(preset.name), "bed": .vec(preset.bedSize, 0),
-                "size": .vec(p.size, 2), "fits_on_bed": .bool(p.fitsOnBed), "fits_only_rotated": .bool(p.fitsOnlyRotated),
-                "lowest_z": p.boundsMin.map { .rounded($0.z, 3) } ?? .null,
-                "overhang_area_mm2": .rounded(p.overhangArea, 1), "watertight": .bool(p.isWatertight),
-                "open_edges": .number(Double(p.boundaryEdgeCount)), "non_manifold_edges": .number(Double(p.nonManifoldEdgeCount)),
-                "volume_mm3": .rounded(p.volume, 1), "pla_grams": .rounded(p.grams(.pla), 1),
-                "pla_grams_note": "if printed solid; with infill a slicer says less",
-                "bodies": .array(bodies.map { .string(r.bodyLabel($0)) }),
-            ]
-            if !overhangs.isEmpty {
-                out["overhang_angle"] = .rounded(angle, 1)
-                out["overhangs"] = .array(overhangs.prefix(10).map { o in
-                    ["body": .string(r.bodyLabel(bodies[o.mesh])), "face": .number(Double(o.face)), "area_mm2": .rounded(o.area, 1),
-                     "angle": .rounded(o.angle, 1), "center": .vec(o.center, 1)]
-                })
-                if overhangs.count > 10 { out["overhangs_note"] = .string("the 10 largest of \(overhangs.count) faces") }
-            }
-            return .json(.object(out))
+            return .json(Report.printCheck(bodies, Resolver(document: ws.document, model: model),
+                                           angle: Args(args).double("overhang_angle") ?? 45))
         }
     }
 
