@@ -71,6 +71,26 @@ struct PrimitiveTests {
 
 @Suite("Features")
 struct FeatureTests {
+    /// A prism is made without checks, so it has to come out right by itself, whichever way round.
+    @Test func prismPointsOutwards() throws {
+        let ell = [Vec3(0, 0, 0), Vec3(10, 0, 0), Vec3(10, 0, 4), Vec3(4, 0, 4), Vec3(4, 0, 9), Vec3(0, 0, 9)]
+        for points in [ell, ell.reversed()] {
+            for sweep in [Vec3(0, 2, 0), Vec3(0, -2, 0)] {
+                let s = try Shape.prism(points, sweep: sweep)
+                #expect(s.isValid && s.solidCount == 1 && s.faceCount == 8)
+                #expect(abs(s.volume - 120) < 1e-9)
+                let mesh = try s.tessellate()
+                let volume = (0..<mesh.triangleCount).reduce(0.0) { sum, t in
+                    let p = (0..<3).map { SIMD3<Double>(mesh.positions[Int(mesh.indices[3 * t + $0])]) }
+                    return sum + simd_dot(p[0], simd_cross(p[1], p[2])) / 6
+                }
+                #expect(abs(volume - 120) < 1e-3)
+            }
+        }
+        #expect(throws: KernelError.self) { try Shape.prism([.zero, .unitX], sweep: .unitZ) }
+        #expect(throws: KernelError.self) { try Shape.prism(ell, sweep: .zero) }
+    }
+
     @Test func extrudeRectangleWithCircularHole() throws {
         let r = try SketchRegions(plane: .xy, segments: rect(0, 0, 40, 20) + [.circle(center: p(20, 10), radius: 5)])
         let outer = try #require(r.region(containing: p(2, 2)))

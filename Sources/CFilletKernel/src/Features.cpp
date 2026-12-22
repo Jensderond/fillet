@@ -11,6 +11,8 @@
 #include <BRepGProp_Face.hxx>
 #include <BRepOffsetAPI_MakeOffsetShape.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
@@ -222,6 +224,25 @@ extern "C" FKShape *fk_extrude(const FKShape *profile, FKVec3 direction, double 
     TopoDS_Shape result = fuseSolids(solids);
     if (countOf(result, TopAbs_SOLID) == 0) fail("Extrude failed: the profile does not enclose an area");
     return wrapFinished(finish(result, "Extrude failed: the result is not a valid solid"));
+  });
+}
+
+extern "C" FKShape *fk_prism(const FKVec3 *points, int32_t count, FKVec3 sweep) {
+  return guarded("Extrude", (FKShape *)nullptr, [&] {
+    if (count < 3 || !points) fail("A prism needs at least three points");
+    gp_Vec along = vec(sweep);
+    if (along.Magnitude() <= Precision::Confusion()) fail("Extrude distance must be non-zero");
+    BRepBuilderAPI_MakePolygon outline;
+    for (int32_t i = 0; i < count; i++) outline.Add(pnt(points[i]));
+    outline.Close();
+    if (!outline.IsDone()) fail("The outline has no size");
+    // On a plane facing along the sweep, which makes the solid point outwards. The caller vouches
+    // for the outline: checking the solid would take several times as long as making it.
+    BRepBuilderAPI_MakeFace face(gp_Pln(pnt(points[0]), gp_Dir(along)), outline.Wire(), true);
+    if (!face.IsDone()) fail("The outline isn't flat");
+    BRepPrimAPI_MakePrism prism(face.Face(), along);
+    if (!prism.IsDone()) fail("Extrude failed: could not sweep the outline");
+    return wrapFinished(prism.Shape());
   });
 }
 

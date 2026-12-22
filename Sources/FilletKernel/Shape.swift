@@ -126,6 +126,13 @@ public final class Shape: @unchecked Sendable {
 
     // MARK: Features
 
+    /// Solid swept from the flat outline through `points` (in order, not closed), square to it. Quick,
+    /// since nothing is checked: the outline must not cross itself.
+    public static func prism(_ points: [Vec3], sweep: Vec3) throws -> Shape {
+        let corners = points.map(\.fk)
+        return try make(corners.withUnsafeBufferPointer { fk_prism($0.baseAddress, Int32($0.count), sweep.fk) }, "Extrude")
+    }
+
     /// Prism of this profile (face or faces) along `dir` from `-back` to `+distance`.
     /// `taper` (radians) > 0 narrows the solid as it grows.
     public func extruded(along dir: Vec3, distance: Double, back: Double = 0, taper: Double = 0) throws -> Shape {

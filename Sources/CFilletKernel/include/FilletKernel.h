@@ -102,6 +102,10 @@ FKShape *fk_profile_from_regions(const FKShapeList *regions, const int32_t *indi
 FKShape *fk_extrude(const FKShape *profile, FKVec3 dir, double distance, double distanceBack,
                     double taperRadians);
 
+/// Solid swept from the flat polygon through `points` (in order, not closed) along `sweep`, square to
+/// it. The caller vouches that the outline is simple: nothing is checked, which makes it fast.
+FKShape *fk_prism(const FKVec3 *points, int32_t count, FKVec3 sweep);
+
 /// Revolves `profile` around the axis by `angle` radians (2π = full).
 FKShape *fk_revolve(const FKShape *profile, FKVec3 axisOrigin, FKVec3 axisDir, double angle);
 
