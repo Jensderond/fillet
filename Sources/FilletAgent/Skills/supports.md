@@ -9,11 +9,13 @@ description: Snap-off fins under overhangs you can't design away. When to use th
 
 ## First try to do without
 
+Fins cost plastic: under a 60 × 19 mm shelf 30 mm up they add 6 g and 8 minutes to a part of 11 g.
+
 | The overhang | Do this |
 | --- | --- |
 | Is gone when the part lies another way | `lay_flat`. It costs nothing and keeps the surface clean. |
 | Is a ledge you may change | A 45° `chamfer` under it |
-| Is a flat ceiling between two walls, up to 8 mm wide | Nothing. The printer bridges it, and the step leaves it out. |
+| Is a flat ceiling between two walls, up to 6 mm wide | Nothing. The printer bridges it, and the step leaves it out. |
 | Must stay as it is: a deep ledge, a wide ceiling, a round belly | `supports` |
 | Is inside a space no hand gets into | Split the part. Fins can't come out of there. |
 | Has to look perfect | Turn that face up or upright. Fins leave a row of small dots. |
@@ -40,9 +42,12 @@ Without arguments Fillet finds the overhangs of every visible body, and chooses 
 | Key | Meaning |
 | --- | --- |
 | `fins`, `teeth`, `tallest_mm` | What was made. The fins are a body with the step's name. |
-| `unsupported_area_mm2` | Overhang that needs fins and got none. It should be 0. |
+| `unsupported_area_mm2` | Overhang that needs fins and got none. Aim for 0. |
 | `overhangs` | Every overhang with its `body`, `faces`, `center` and `height`, the ones without support first. `fins` is how many stand under it. |
-| `left_out` | Why it got none. With `prints_without_fins: true` that's fine: a short lip or a narrow bridge. |
+| `left_out` | Why it got none. With `prints_without_fins: true` that's fine: a short lip or a narrow bridge. Otherwise `try` says what may help. |
+| `directions`, `foot_mm` | Which way the fins run, in degrees from X, and how wide their feet are: what the arguments `direction` and `foot` change. |
+
+A round underside that starts on the bed, such as a ball's, is too close to it for fins at first. The first layers curl less with a wider flat or a chamfer there.
 
 Read the warnings too: they name what to check, and say why a step made no fins. Only what leans out more than `angle`, 55° from upright, gets them.
 
@@ -55,19 +60,25 @@ fillet.primitive({ name: "Shelf", kind: "box", dimensions: { width: 60, depth: 2
 fillet.supports({ name: "Fins" });
 
 fillet.render_view({ path: "below.png", yaw: 30, pitch: -30 });
-fillet.render_view({ path: "section.png", section: { origin: [0, 0, 0], normal: "+x" }, projection: "orthographic" });
-fillet.render_view({ path: "teeth.png", view: "right", target: [30, -8, 35], size: 12 });
-const check = fillet.check_print({ overhang_angle: 55 });
-print(check.open_overhang_area_mm2, "mm² that nothing holds up");
+// A cut along the middle fin, and the same from close by.
+const cut = { section: { origin: [0, 0, 0], normal: "+x" }, projection: "orthographic" };
+fillet.render_view({ path: "section.png", ...cut });
+fillet.render_view({ path: "teeth.png", ...cut, target: [0, -8, 35], size: 14 });
+print(fillet.check_print().open_overhang_area_mm2, "mm² that nothing holds up");
 ```
 
 - From below, the fins are green. Look for free edges, corners and lowest points without a fin near them.
-- In the section and the close-up, a fin ends one layer below the overhang, and only its teeth cross that gap. It stays clear of the walls.
-- `open_overhang_area_mm2` leaves out what fins hold up; `carried_by` in `overhangs` names the step. Give the angle the fins were made for: the standard 45° also counts slopes that print well.
+- In the cut, a fin ends one layer below the overhang, and only its teeth cross that gap. The first tooth stands 1.5 mm back from a free edge. The fin stays clear of the walls. Under a slope each fin has a single tooth, since more would weld to the part.
+- `open_overhang_area_mm2` leaves out what fins hold up; `carried_by` in `overhangs` names the step. With a Supports step, `check_print` counts from the angle the fins were made for.
+- No warning in the slicer proves little. Bambu Studio only looks at the corners of an overhang, so it says nothing about a wide bridge or a slope, with or without fins.
 
 ## Slice and break off
 
-Export a 3MF and tell the user two things: turn supports off in the slicer, and keep the design one object, because on its own the part gets an overhang warning.
+Export a 3MF and tell the user three things:
+
+1. Turn supports off in the slicer.
+2. Print with layers as high as `gap`: 0.2 mm unless you changed it.
+3. Keep the design one object. On its own the part gets an overhang warning.
 
 After printing, rock each fin sideways about its top edge until its teeth let go. Scrape off the dots with a knife.
 
@@ -75,28 +86,31 @@ After printing, rock each fin sideways about its top edge until its teeth let go
 
 ## Tune them
 
-| When | Change |
-| --- | --- |
-| PETG, which sticks harder | `gap` of two layers: 0.4 |
-| Layers that aren't 0.2 mm | `gap` of one whole layer. Half a layer can weld the fins on. |
-| A 0.6 mm nozzle | `thickness: 1.2, tooth_width: 1.2` |
-| The overhang sags between fins | `spacing: 5` |
-| Fins come loose or topple while printing | `tooth_spacing: 3.5`, or a wider `foot` |
-| Fins are hard to break off | `tooth_spacing: 8` |
-| Fins run along the lines the slicer lays on them | `direction`, in degrees from X |
-
-Tie the gap to a parameter when the user prints with several layer heights:
+**The gap has to be the layer height.** The slicer leaves out whole layers, never part of one. A gap of 0.2 at 0.28 mm layers welds the fins to the part over their whole length; at 0.08 mm layers it leaves three empty layers instead of one. So ask which layer height the user prints with, and make it a parameter:
 
 ```js
-fillet.primitive({ name: "Post", kind: "box", dimensions: { width: 12, depth: 40, height: 30 }, at: [-20, 0, 0] });
-fillet.primitive({ name: "Arm", kind: "box", dimensions: { width: 52, depth: 40, height: 6 }, at: [0, 0, 24],
+fillet.primitive({ name: "Post", kind: "box", dimensions: { width: 12, depth: 30, height: 30 }, at: [-19, 0, 0] });
+fillet.primitive({ name: "Arm", kind: "box", dimensions: { width: 50, depth: 30, height: 6 }, at: [0, 0, 24],
   operation: "join", targets: "Post" });
 fillet.set_parameter({ name: "layer", expression: 0.2, comment: "Layer height set in the slicer" });
 fillet.supports({ name: "Fins", gap: "layer" });
 
-// For PETG: two layers of air.
+// For PETG, which sticks harder: two layers of air.
 fillet.edit_feature({ feature: "Fins", changes: { kind: { gap: "2 * layer" } } });
 ```
+
+| When | Change |
+| --- | --- |
+| The overhang sags between fins | `spacing: 4`. The lines then hang free for 3.3 mm, instead of 5.2 mm at the standard 6. |
+| The fins cost too much | `spacing: 8` saves about a sixth of their plastic; the lines hang free for 6.6 mm. |
+| Fins come loose from the bed | `foot`: wider than `foot_mm` says |
+| Fins are hard to break off | `tooth_spacing: 8` |
+| The slicer lays its bridging lines along the fins | `direction`, a quarter turn from the one in `directions`. Fins have to cross those lines. |
+| A 0.6 mm nozzle | `thickness: 1.2, tooth_width: 1.4`: two lines. Nobody has tried this yet. |
+
+Leave `thickness` at 0.8 for a 0.4 mm nozzle: that is exactly two lines. From 0.42 to 0.6 mm the slicer lays them on top of each other, and 0.4 mm isn't printed at all. The same goes for teeth: keep `tooth_width` at 0.8 or more.
+
+These numbers come from sliced files. How the marks look and how easily a fin snaps depends on the printer and the filament, so suggest a small test piece before a long print.
 
 ## Common mistakes
 

@@ -121,7 +121,7 @@ fillet.export({ format: "3mf", path: "part.3mf" });
 | `fillet call check_print -f part.fillet` | One tool, its answer as JSON |
 | `fillet repl part.fillet` | JavaScript a line at a time; each step prints what it did, and variables stay |
 | `fillet tools [name]` | The tools and their arguments (the same ones as over MCP) |
-| `fillet skills [name]` | Guides for agents: scripting, picking edges, organic shapes, fits, printing, failures |
+| `fillet skills [name]` | Guides for agents: scripting, picking edges, organic shapes, fits, printing, snap-off supports, failures |
 
 A tool that refuses a step throws, with the kernel's reason, so scripts can try another size. When a
 script fails, you get its line and nothing is saved. The REPL saves after every step; piped in, it stops at
@@ -139,7 +139,7 @@ example in them, so they can't fall behind the tools.
 For agents that can't run commands, or to connect one to the app over HTTP: AI agents can design in
 Fillet through its [MCP](https://modelcontextprotocol.io) server, while you watch: every step lands in the open window and undoes like your own. The tools cover the whole
 modelling workflow (sketch, extrude, revolve, loft, primitives, fillet, booleans, move/scale/mirror,
-parameters, colours, print check, export) and `render_view` returns an image so the agent can look
+parameters, colours, snap-off supports, print check, export) and `render_view` returns an image so the agent can look
 at its work (`presentation: true` for a product-shot look; `target` and `size` for a close-up,
 `projection: "orthographic"`, and a `section` cut that shows how parts fit inside). Agents can hide
 bodies like the eye in the browser (`set_body_visibility`), or give `check_print` and `export` a
@@ -154,7 +154,10 @@ edit, a parameter…), take an optional `expect: "Edit Hat"` guard, and never un
 changes in the app unless the agent names it. `scale_bodies` can scale along turned axes (the
 inspector then shows the turn under *Axes turned about*). `hole` takes screw presets (`"preset": "m3-clearance"`;
 M2–M6 clearance, counterbore, countersink, tap or heat-set insert); clearance fits add the design's `clearance`
-parameter (0.2 mm to start), so setting it once fits every screw hole to your printer.
+parameter (0.2 mm to start), so setting it once fits every screw hole to your printer. `supports` stands
+snap-off fins under overhangs and says, for each one, how many fins carry it or why it got none;
+`check_print` then reports only what nothing holds up, and `export` leaves the fins out with
+`supports: false` ([how the fins work](docs/snap-off-supports.md)).
 
 Faces and edges are picked by index or by a filter that survives renumbering, such as
 `{"created_by": "Join arm"}`: what that step made (here the seam the join left, ready to fillet).
