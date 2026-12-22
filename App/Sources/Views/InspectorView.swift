@@ -236,7 +236,7 @@ struct FeatureInspector: View {
         VStack(alignment: .leading, spacing: Theme.Space.xl) {
             InspectorHeader(
                 symbol: feature.kind.symbol, title: feature.name, subtitle: feature.kind.subtitle,
-                error: session.model.error(for: feature.id), warning: session.model.referenceWarning(for: feature),
+                error: session.model.error(for: feature.id), warning: session.model.warning(for: feature),
                 onRename: { name in session.updateEditing { $0.name = name } })
             VStack(alignment: .leading, spacing: Theme.Space.m) { content }
         }
@@ -254,6 +254,7 @@ struct FeatureInspector: View {
         case .hole(let h): HoleInspector(hole: h, evaluator: ev, set: { set(.hole($0)) }, applyPreset: { session.applyHolePreset($0) })
         case .pressPull(let p): PressPullInspector(session: session, pressPull: p)
         case .texture(let t): TextureInspector(session: session, texture: t)
+        case .supports: Hint("Fins that hold up overhangs while they print, and snap off after.")
         case .primitive(let p): primitive(p)
         case .combine(let c): combine(c)
         case .move(let m): move(m)
@@ -807,6 +808,7 @@ extension FeatureKind {
         case .shell: "cube.transparent"
         case .pressPull: "arrow.up.and.down.square"
         case .texture: TextureCatalog.toolSymbol
+        case .supports: "table.furniture"
         case .primitive(let p):
             switch p.kind {
             case .box: "cube"
@@ -841,6 +843,7 @@ extension FeatureKind {
         case .shell: "Hollows a body"
         case .pressPull: "Moves faces in or out"
         case .texture(let t): "\(TextureCatalog.pattern(t.pattern)?.displayName ?? t.pattern.rawValue) surface texture"
+        case .supports: "Fins under overhangs that snap off"
         case .primitive(let p): "\(p.kind.rawValue.capitalized) solid"
         case .combine: "Joins, cuts or intersects bodies"
         case .move: "Moves and rotates bodies"

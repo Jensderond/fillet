@@ -38,7 +38,7 @@ public struct Feature: Identifiable, Hashable, Sendable, Codable {
         case .primitive(let p): p.operation == .newBody
         case .loft(let l): l.operation == .newBody
         case .mirror(let m): !m.merge
-        case .importedSTEP: true
+        case .importedSTEP, .supports: true
         default: false
         }
     }
@@ -66,6 +66,8 @@ public enum FeatureKind: Hashable, Sendable, Codable {
     case pressPull(PressPull)
     /// A surface texture on faces of a body: a mesh displacement, the B-rep is unchanged.
     case texture(Texture)
+    /// Thin fins under overhangs that snap off after printing, as a body of their own.
+    case supports(Supports)
     /// A feature type from a newer app version, preserved verbatim (never recomputed).
     case unknown(type: String, fields: [String: JSONValue])
 
@@ -90,6 +92,7 @@ public enum FeatureKind: Hashable, Sendable, Codable {
         case .hole: "hole"
         case .pressPull: "pressPull"
         case .texture: "texture"
+        case .supports: "supports"
         case .unknown(let type, _): type
         }
     }
@@ -114,6 +117,7 @@ public enum FeatureKind: Hashable, Sendable, Codable {
         case .hole(let p): p
         case .pressPull(let p): p
         case .texture(let p): p
+        case .supports(let p): p
         case .unknown: nil
         }
     }
@@ -151,6 +155,7 @@ public enum FeatureKind: Hashable, Sendable, Codable {
         case "hole": self = .hole(try Hole(from: decoder))
         case "pressPull": self = .pressPull(try PressPull(from: decoder))
         case "texture": self = .texture(try Texture(from: decoder))
+        case "supports": self = .supports(try Supports(from: decoder))
         default:
             var fields = try decoder.singleValueContainer().decode([String: JSONValue].self)
             fields["type"] = nil

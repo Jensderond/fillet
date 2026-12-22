@@ -211,7 +211,7 @@ struct TimelineView: View {
                 session.moveRollbackMarker(to: index + 1 >= doc.features.count ? nil : index + 1)
             } label: { Label("Roll back to here", systemImage: "arrow.uturn.backward.circle") }
             if let failed { Text(failed) }
-            if failed == nil, let warning = session.model.referenceWarning(for: feature) { Text(warning) }
+            if failed == nil, let warning = session.model.warning(for: feature) { Text(warning) }
             Divider()
             Button(role: .destructive) { session.deleteFeature(feature.id) } label: { Label("Delete", systemImage: "trash") }
         }
@@ -322,7 +322,7 @@ struct TimelineView: View {
         if index >= markerIndex { parts.append("rolled back") }
         if feature.suppressed { parts.append("suppressed") }
         if let failure { parts.append("failed: \(failure)") }
-        if failure == nil, let warning = session.model.referenceWarning(for: feature) { parts.append("warning: \(warning)") }
+        if failure == nil, let warning = session.model.warning(for: feature) { parts.append("warning: \(warning)") }
         return parts.joined(separator: ", ")
     }
 
@@ -334,10 +334,11 @@ struct TimelineView: View {
     }
 
     /// An amber triangle on the chip's corner, where a failure dot would be, for a step that works
-    /// but found a face or edge only ambiguously (the inspector says which). Drawn over the station
-    /// rather than in it, and not hit-tested, so the station still opens on a tap there.
+    /// but has something to check, like a face it found only ambiguously (the inspector says what).
+    /// Drawn over the station rather than in it, and not hit-tested, so the station still opens on a
+    /// tap there.
     @ViewBuilder private func warningBadge(_ feature: Feature, failed: String?) -> some View {
-        if failed == nil, session.model.referenceWarning(for: feature) != nil {
+        if failed == nil, session.model.warning(for: feature) != nil {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 10, weight: .bold))
                 .symbolRenderingMode(.palette)

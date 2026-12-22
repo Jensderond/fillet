@@ -703,6 +703,9 @@ enum Describe {
             let values = t.values.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
             let faces = t.faces.isEmpty ? "every face but the bed's" : "\(t.faces.count) faces"
             return "\(t.pattern) texture on \(faces) of \(body(t.body))\(values.isEmpty ? "" : ", \(values)")"
+        case .supports(let s):
+            let overhangs = s.faces.isEmpty ? "the overhangs" : "\(s.faces.count) faces"
+            return "fins every \(s.spacing) under \(overhangs)"
         case .unknown(let t, _): return "unsupported \(t)"
         }
     }

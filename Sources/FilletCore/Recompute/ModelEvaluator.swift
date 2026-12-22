@@ -22,6 +22,8 @@ public actor ModelEvaluator {
         var status: [UUID: FeatureStatus] = [:]
         var resolvedEdges: [UUID: [EdgeInfo]] = [:]
         var references: [UUID: [ResolvedReference?]] = [:]
+        var supports: [UUID: SupportsReport] = [:]
+        var stepWarnings: [UUID: [String]] = [:]
         /// What each step a feature pattern can repeat did, recorded when it succeeds.
         var recipes: [UUID: FeatureRecipe] = [:]
         /// Each evaluated step's place in the timeline, so a feature pattern repeats its steps in
@@ -159,6 +161,8 @@ public actor ModelEvaluator {
         model.status = state.status
         model.resolvedEdges = state.resolvedEdges
         model.references = state.references
+        model.supports = state.supports
+        model.stepWarnings = state.stepWarnings
         let meshStart = recordsTimings ? ContinuousClock.now : nil
         // A fillet or chamfer being edited picks on the bodies before it, and its picked edges are
         // theirs: mesh the bodies it changed as they were, so the viewport can tell which side of
@@ -344,6 +348,7 @@ public actor ModelEvaluator {
             case .hole(let h): try hole(h, feature, &state, ev)
             case .pressPull(let p): try pressPull(p, feature, &state, ev)
             case .texture(let t): try texture(t, feature, &state, ev)
+            case .supports(let s): try supports(s, feature, &state, ev)
             case .unknown(let type, _):
                 throw FeatureError("“\(type)” features need a newer version of Fillet")
             }
@@ -569,6 +574,37 @@ public actor ModelEvaluator {
             BodyTexture(feature: feature.id, pattern: t.pattern, values: values, faces: t.faces.isEmpty ? nil : signatures))
     }
 
+    private func supports(_ s: Supports, _ feature: Feature, _ state: inout State, _ ev: Evaluator) throws {
+        guard state.bodies.contains(where: { !$0.isSupport }) else {
+            throw FeatureError("Supports need a body with overhangs before them")
+        }
+        if s.faces.isEmpty { for ref in s.bodies { _ = try bodyIndex(ref, state) } }
+        _ = try pickedFaces(s.faces, feature, &state)
+        _ = try s.settings(using: ev)
+        state.supports[feature.id] = SupportsReport()
+    }
+
+    /// The faces `refs` find on their bodies as they are now, per body. Records how each was found,
+    /// and throws when one is gone.
+    private func pickedFaces(_ refs: [FaceRef], _ feature: Feature, _ state: inout State) throws -> [BodyRef: Set<Int>] {
+        var infos: [BodyRef: [FaceInfo]] = [:]
+        var picked: [BodyRef: Set<Int>] = [:]
+        var found: [ResolvedReference?] = []
+        for ref in refs {
+            let faces = try infos[ref.body] ?? bodyIndex(ref.body, state).1.shape.faceInfos
+            infos[ref.body] = faces
+            let match = ReferenceResolver.match(ref.signature, in: faces)
+            found.append(match.map { ResolvedReference($0, offset: ref.signature.centroid.distance(to: faces[$0.index].centroid)) })
+            if let match { picked[ref.body, default: []].insert(match.index) }
+        }
+        state.references[feature.id] = found
+        let missing = found.count { $0 == nil }
+        if missing > 0 {
+            throw FeatureError(missing == 1 ? "1 face can no longer be found — reselect it" : "\(missing) faces can no longer be found — reselect them")
+        }
+        return picked
+    }
+
     private func primitive(_ p: Primitive, _ feature: Feature, _ state: inout State, _ ev: Evaluator) throws {
         let plane = try resolvePlane(p.plane, state, ev)
         let base = Plane(origin: plane.point(try p.position.evaluate(using: ev)), normal: plane.normal, xDir: plane.xDir)
@@ -601,7 +637,8 @@ public actor ModelEvaluator {
         let (index, target) = try bodyIndex(c.target, state)
         guard !c.tools.isEmpty else { throw FeatureError("Select at least one tool body") }
         var seen: Set<BodyRef> = [c.target]
-        let tools = try c.tools.filter { seen.insert($0).inserted }.map { try bodyIndex($0, state).1.shape }
+        let toolBodies = try c.tools.filter { seen.insert($0).inserted }.map { try bodyIndex($0, state).1 }
+        let tools = toolBodies.map(\.shape)
         let op = Self.booleanOp(c.operation)
         var shape = target.shape
         if tools.count > 1 {
@@ -617,6 +654,8 @@ public actor ModelEvaluator {
         }
         state.bodies[index].shape = shape
         state.bodies[index].lastFeature = feature.id
+        // Fins joined with a part are part of it: an export without supports must not lose the part.
+        if op == .fuse, !toolBodies.allSatisfy(\.isSupport) { state.bodies[index].isSupport = false }
         if !c.keepTools {
             state.bodies.removeAll { c.tools.contains($0.ref) && $0.ref != c.target }
         }
@@ -709,7 +748,8 @@ public actor ModelEvaluator {
                 state.bodies[i].shape = try body.shape.fused(with: mirrored)
                 state.bodies[i].lastFeature = feature.id
             } else {
-                addBody(mirrored, ref: Self.derivedRef(feature.id, n), feature, &state)
+                addBody(mirrored, ref: Self.derivedRef(feature.id, n), feature, &state,
+                        name: body.isSupport ? body.name : nil, isSupport: body.isSupport)
             }
         }
     }
@@ -777,7 +817,7 @@ public actor ModelEvaluator {
                 let copies = try transforms.map { try tool.transformed($0) }
                 let live = targets.filter { ref in s.bodies.contains { $0.ref == ref } }
                 var touched = false
-                for i in s.bodies.indices where live.isEmpty || live.contains(s.bodies[i].ref) {
+                for i in s.bodies.indices where live.isEmpty ? !s.bodies[i].isSupport : live.contains(s.bodies[i].ref) {
                     let tools = copies.filter { Self.boundsOverlap(s.bodies[i].shape, $0) }
                     guard !tools.isEmpty else { continue }
                     var shape = s.bodies[i].shape
@@ -852,7 +892,7 @@ public actor ModelEvaluator {
     // MARK: - Helpers
 
     /// Applies a tool solid to the model according to the feature's operation.
-    /// Empty `targets` means: every body the tool overlaps (join falls back to a new body, `newBody`).
+    /// Empty `targets` means: every body the tool overlaps except fins (join falls back to a new body, `newBody`).
     private func combineTool(_ tool: Shape, operation: Operation, targets: [BodyRef], newBody: BodyRef? = nil,
                              _ feature: Feature, _ state: inout State) throws {
         let newBody = newBody ?? BodyRef(feature.id)
@@ -861,9 +901,7 @@ public actor ModelEvaluator {
             return
         }
         var refs = targets
-        if refs.isEmpty {
-            refs = state.bodies.filter { Self.boundsOverlap($0.shape, tool) }.map(\.ref)
-        }
+        if refs.isEmpty { refs = Self.automaticTargets(of: tool, among: state.bodies) }
         if refs.isEmpty {
             switch operation {
             case .join:
@@ -877,11 +915,14 @@ public actor ModelEvaluator {
             // Fuse the tool and all targets into the first target.
             let (first, firstBody) = try bodyIndex(refs[0], state)
             var shape = try firstBody.shape.fused(with: tool)
+            var isSupport = firstBody.isSupport
             for ref in refs.dropFirst() {
                 let (_, other) = try bodyIndex(ref, state)
                 shape = try shape.fused(with: other.shape)
+                isSupport = isSupport && other.isSupport
             }
             state.bodies[first].shape = shape
+            state.bodies[first].isSupport = isSupport  // fins joined with a part are part of it
             state.bodies[first].lastFeature = feature.id
             let merged = Set(refs.dropFirst())
             state.bodies.removeAll { merged.contains($0.ref) }
@@ -902,10 +943,19 @@ public actor ModelEvaluator {
         if changed == 0, let lastError { throw lastError }
     }
 
-    private func addBody(_ shape: Shape, ref: BodyRef, _ feature: Feature, _ state: inout State, name: String? = nil) {
-        state.bodyCounter += 1
+    /// The bodies a step without picked targets works on: the ones its tool overlaps. Never fins: a
+    /// join would weld them to the part, a cut would leave them loose.
+    static func automaticTargets(of tool: Shape, among bodies: [EvaluatedBody]) -> [BodyRef] {
+        bodies.filter { !$0.isSupport && boundsOverlap($0.shape, tool) }.map(\.ref)
+    }
+
+    private func addBody(_ shape: Shape, ref: BodyRef, _ feature: Feature, _ state: inout State, name: String? = nil,
+                         isSupport: Bool = false) {
+        // Fins don't use up a number, so adding them doesn't rename the bodies after them.
+        if !isSupport { state.bodyCounter += 1 }
         state.bodies.removeAll { $0.ref == ref }
-        state.bodies.append(EvaluatedBody(ref: ref, name: name ?? "Body \(state.bodyCounter)", shape: shape, lastFeature: feature.id))
+        state.bodies.append(EvaluatedBody(ref: ref, name: name ?? "Body \(state.bodyCounter)", shape: shape,
+                                          lastFeature: feature.id, isSupport: isSupport))
     }
 
     private func bodyIndex(_ ref: BodyRef, _ state: State) throws -> (Int, EvaluatedBody) {

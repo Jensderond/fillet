@@ -12,8 +12,18 @@ public struct EvaluatedBody: Identifiable, Sendable {
     /// Surface textures on its faces, in timeline order. They change its meshes (display and
     /// export), not its shape. Use ``printMesh()`` for anything that gets printed.
     public var textures: [BodyTexture] = []
+    /// The fins of a ``Supports`` step: printed with the design but not part of it. Steps that work
+    /// on "every body it touches" pass it by, and an export can leave it out.
+    public var isSupport = false
 
     public var id: BodyRef { ref }
+}
+
+extension Array where Element == EvaluatedBody {
+    /// The bodies to export: all of them, or only the design without its fins.
+    public func toExport(includingSupports: Bool) -> [EvaluatedBody] {
+        includingSupports ? self : filter { !$0.isSupport }
+    }
 }
 
 /// A sketch after recompute: its resolved plane, curves and closed regions.
@@ -79,9 +89,14 @@ public struct EvaluatedModel: Sendable {
     /// i.e. exactly the edges the kernel was asked to round or bevel. Recorded before the kernel
     /// runs, so a step that failed has them too; references that no longer resolve are absent.
     public var resolvedEdges: [UUID: [EdgeInfo]] = [:]
-    /// Per fillet, chamfer, shell, hole, press pull, lay-flat or sketch on a face: how each of its
-    /// face/edge references was found again, in order (nil = not found).
+    /// Per fillet, chamfer, shell, hole, press pull, texture, supports, lay-flat or sketch on a face:
+    /// how each of its face/edge references was found again, in order (nil = not found).
     public var references: [UUID: [ResolvedReference?]] = [:]
+    /// What each ``Supports`` step found and made; absent for one that failed.
+    public var supports: [UUID: SupportsReport] = [:]
+    /// What a step that worked wants checked, one sentence each. ``warnings(for:)`` has these and
+    /// the ones about its references.
+    public var stepWarnings: [UUID: [String]] = [:]
 
     /// The pre-feature version of a body (falls back to the current one).
     public func bodyBefore(_ ref: BodyRef) -> EvaluatedBody? {
@@ -137,6 +152,19 @@ public struct EvaluatedModel: Sendable {
         let one = numbers.count == 1
         let list = one ? numbers[0] : numbers.dropLast().joined(separator: ", ") + " and " + numbers[numbers.count - 1]
         return "\(edges ? "Edge" : "Face")\(one ? "" : "s") \(list) matched ambiguously after a change — check \(one ? "it" : "them")"
+    }
+
+    /// Everything to check about a step that still works: its unclear references first, then what the
+    /// step itself found. Empty when it failed (its error says more).
+    public func warnings(for feature: Feature) -> [String] {
+        guard status[feature.id] == .ok else { return [] }
+        return [referenceWarning(for: feature)].compactMap(\.self) + (stepWarnings[feature.id] ?? [])
+    }
+
+    /// ``warnings(for:)`` as one text with a line each, shown in amber on the step; nil without any.
+    public func warning(for feature: Feature) -> String? {
+        let all = warnings(for: feature)
+        return all.isEmpty ? nil : all.joined(separator: "\n")
     }
 
     /// Persistent reference to a face picked in the viewport.

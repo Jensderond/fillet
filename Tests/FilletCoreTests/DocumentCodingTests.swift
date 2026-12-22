@@ -83,6 +83,8 @@ func everyFeatureKind() -> [FeatureKind] {
         .pressPull(PressPull(body: b, faces: [face], distance: "-lift")),
         .texture(Texture(body: b, faces: [face], pattern: .knit, values: ["depth": "0.6", "stitchWidth": "w/8"])),
         .texture(Texture(body: b, pattern: "brick-from-the-future", values: ["mortar": 1])),
+        .supports(Supports()),
+        .supports(Supports(bodies: [b], faces: [face], [.spacing: "pitch", .gap: "0.4 mm", .foot: 0, .direction: "45 deg"])),
     ]
 }
 
