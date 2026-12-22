@@ -1,7 +1,7 @@
 # OCCT patches
 
-Changes Fillet makes to OpenCascade, as patches against the OCCT `V8_0_1` tag.
-`scripts/build-occt.sh` resets `vendor/occt-src` to a clean `V8_0_1` tree, applies every
+Changes Fillet makes to OpenCascade, as patches against the OCCT `V8_0_2` tag.
+`scripts/build-occt.sh` resets `vendor/occt-src` to a clean `V8_0_2` tree, applies every
 `*.patch` here in name order with `git apply`, and only then configures and builds. Each patch
 starts with a short note on what it changes and why; `git apply` skips that text.
 

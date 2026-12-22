@@ -54,6 +54,20 @@ steps: 25 primitives, 16 combines, 9 fillets, 8 lofts, 8 non-uniform scales, 6 m
 3 revolves and 2 mirrors. Non-uniform `scale` turns the spheres and revolves into B-spline
 geometry, so the later joins and cuts intersect freeform surfaces.
 
+## OpenCascade 8.0.2 (2026-12-22)
+
+Fillet moved from OCCT 8.0.1 to 8.0.2 with both patches unchanged (upstream didn't touch the two files). Everything
+measured before this ran on 8.0.1. Three runs each of `fillet-bench --runs 3 --no-cascade`, taken in turns on a busy M4 Pro:
+
+| | 8.0.1 | 8.0.2 |
+|---|---:|---:|
+| cold evaluate, median of 9 | 2 178 ms | 2 128 ms |
+| cold evaluate, best | 1 937 ms | 2 044 ms |
+
+The geometry fingerprint is the same (`c9740640fe841e22`). The digests of the display meshes and of the face, edge and
+report values do change: 8.0.2 meshes a few faces slightly finer (159 789 triangles instead of 159 433), and corrects some
+area and volume integrals. On the frog wizard 22 of 8 229 reported numbers differ, the total volume by 0.002%.
+
 ## Baseline (2026-10-25, Apple M4 Pro 14-core, macOS 27.0.1, OCCT 8.0.1, release build)
 
 | measurement | ms |

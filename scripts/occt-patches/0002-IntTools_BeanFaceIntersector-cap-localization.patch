@@ -1,6 +1,6 @@
 Cap the localised edge/face search in IntTools_BeanFaceIntersector
 
-Targets OCCT V8_0_1. Introduced in Fillet on 2026-10-25 (744bd00).
+Targets OCCT V8_0_2. Introduced in Fillet on 2026-10-25 (744bd00).
 
 Edge/face intersection with a B-spline face of degree > 2 and more than one
 span in both directions (what a non-uniform scale makes of a revolve, sphere

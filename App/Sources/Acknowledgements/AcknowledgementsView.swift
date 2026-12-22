@@ -11,7 +11,7 @@ struct AcknowledgementsView: View {
     /// release tag, so the links show what this copy of OCCT was built from.
     private static let project = URL(string: "https://github.com/Jensderond/fillet")!
     private static let release = "v" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-    private static let occtSource = URL(string: "https://github.com/Open-Cascade-SAS/OCCT/tree/V8_0_1")!
+    private static let occtSource = URL(string: "https://github.com/Open-Cascade-SAS/OCCT/tree/V8_0_2")!
     private static let buildScript = project.appending(path: "blob/\(release)/scripts/build-occt.sh")
     private static let patches = project.appending(path: "tree/\(release)/scripts/occt-patches")
 
@@ -37,14 +37,14 @@ struct AcknowledgementsView: View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
             Text("Open CASCADE Technology").font(Theme.title).foregroundStyle(Theme.ink)
             Group {
-                Text("Fillet uses Open CASCADE Technology 8.0.1, licensed under the GNU Lesser General Public License version 2.1 with the Open CASCADE exception. Fillet links it as a separate dynamic framework (OCCT.framework) that can be replaced.")
-                Text("Fillet builds it from the 8.0.1 source with a few patches of its own. The build script and the patches are in Fillet's repository.")
+                Text("Fillet uses Open CASCADE Technology 8.0.2, licensed under the GNU Lesser General Public License version 2.1 with the Open CASCADE exception. Fillet links it as a separate dynamic framework (OCCT.framework) that can be replaced.")
+                Text("Fillet builds it from the 8.0.2 source with a few patches of its own. The build script and the patches are in Fillet's repository.")
             }
             .font(Theme.body)
             .foregroundStyle(Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                link("Open CASCADE Technology 8.0.1 source", Self.occtSource)
+                link("Open CASCADE Technology 8.0.2 source", Self.occtSource)
                 link("Fillet's OCCT build script", Self.buildScript)
                 link("Fillet's OCCT patches", Self.patches)
             }
@@ -59,7 +59,7 @@ struct AcknowledgementsView: View {
 }
 
 /// A licence text bundled with the app (App/Resources/Licenses, copied unchanged from the OCCT
-/// V8_0_1 source).
+/// V8_0_2 source).
 enum Licence: String {
     case lgpl = "LICENSE_LGPL_21"
     case exception = "OCCT_LGPL_EXCEPTION"
@@ -72,7 +72,7 @@ enum Licence: String {
     }
 
     /// Where the same file is in the OCCT source, for when the bundled copy can't be read.
-    var source: URL { URL(string: "https://github.com/Open-Cascade-SAS/OCCT/blob/V8_0_1/\(rawValue).txt")! }
+    var source: URL { URL(string: "https://github.com/Open-Cascade-SAS/OCCT/blob/V8_0_2/\(rawValue).txt")! }
 
     /// The text from the app bundle; nil when it's missing (a resource left out of the build).
     func load() -> String? {

@@ -8,7 +8,7 @@
 # (@rpath/OCCT.framework/OCCT) rather than OCCT's own shared build of about 40 dylibs.
 #
 # Fillet's changes to OCCT live in scripts/occt-patches/*.patch. vendor/occt-src is reset to a
-# clean V8_0_1 tree and the patches are applied before every build, so a changed patch always
+# clean V8_0_2 tree and the patches are applied before every build, so a changed patch always
 # takes effect and a re-run never applies one twice.
 #
 # Usage: scripts/build-occt.sh [slice...]   (slices: macos ios ios-sim; default: all)
@@ -19,8 +19,8 @@ SRC="$ROOT/vendor/occt-src"
 WORK="$ROOT/vendor/occt-build"
 OUT="$ROOT/vendor/OCCT.xcframework"
 PATCHES="$ROOT/scripts/occt-patches"
-OCCT_TAG="V8_0_1"
-OCCT_VERSION="8.0.1"
+OCCT_TAG="V8_0_2"
+OCCT_VERSION="8.0.2"
 IOS_MIN="18.0"
 MACOS_MIN="15.0"
 JOBS="$(sysctl -n hw.ncpu)"

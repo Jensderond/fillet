@@ -1,7 +1,7 @@
 # Fillet — design
 
 A native, offline, parametric CAD app for designing 3D‑printable parts on
-iPad Pro (touch + Apple Pencil) and Mac. Kernel: OpenCascade 8.0.1.
+iPad Pro (touch + Apple Pencil) and Mac. Kernel: OpenCascade 8.0.2.
 
 ## Why
 

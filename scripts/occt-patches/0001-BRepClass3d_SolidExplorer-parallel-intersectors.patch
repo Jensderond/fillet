@@ -1,6 +1,6 @@
 Build a solid classifier's face intersectors in parallel
 
-Targets OCCT V8_0_1. Introduced in Fillet on 2026-10-26 (e99c150).
+Targets OCCT V8_0_2. Introduced in Fillet on 2026-10-26 (e99c150).
 
 BRepClass3d_SolidExplorer::InitShape builds an IntCurvesFace_Intersector
 (a sampled polyhedron for B-spline faces) for every face of the solid, one

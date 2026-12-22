@@ -49,11 +49,11 @@ and staples the app and the DMG with the `notarytool` keychain profile `$FILLET_
 
 ### OpenCascade
 
-Fillet uses [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT) 8.0.1 under the
+Fillet uses [Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT) 8.0.2 under the
 GNU LGPL 2.1 with the Open CASCADE exception. To keep it replaceable, `scripts/build-occt.sh` links
 all of OCCT into one dynamic framework, `vendor/OCCT.xcframework` (`@rpath/OCCT.framework/OCCT`,
 arm64 only, with a dSYM per platform), which the app embeds in `Contents/Frameworks` (Mac) or
-`Frameworks` (iPad). The script resets `vendor/occt-src` to a clean `V8_0_1` tree and applies
+`Frameworks` (iPad). The script resets `vendor/occt-src` to a clean `V8_0_2` tree and applies
 Fillet's changes to OCCT from [`scripts/occt-patches`](scripts/occt-patches/README.md) before
 every build. The app shows the licence texts under *Fillet ▸ Acknowledgements* (Mac) and on the
 launch screen (iPad).
