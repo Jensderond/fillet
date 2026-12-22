@@ -21,7 +21,7 @@ class DocumentWindowUITestCase: XCTestCase {
     func openNewDesign() {
         XCTAssertTrue(app.buttons["New Design"].firstMatch.waitForExistence(timeout: 10), "launch screen")
         sleep(1)
-        point(516, 435).tap()
+        app.tapNewDesign()
         if !app.buttons["Sketch"].firstMatch.waitForExistence(timeout: 15) {
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = "New Design didn't open"
@@ -56,5 +56,19 @@ class DocumentWindowUITestCase: XCTestCase {
         }.resume()
         wait(for: [done], timeout: 30)
         return body
+    }
+}
+
+extension XCUIApplication {
+    /// Taps New Design on the launch screen (12.9" iPad, portrait).
+    func tapNewDesign() {
+        var at = CGPoint(x: 516, y: 435)  // iOS 26: its accessibility frames don't match its drawing
+        if #available(iOS 27, *) {
+            // A hidden toolbar copy of the button lies under the document browser, and `firstMatch`
+            // can be that one: the button that shows is the top one.
+            let frames = buttons.matching(identifier: "New Design").allElementsBoundByIndex.map(\.frame)
+            if let button = frames.min(by: { $0.minY < $1.minY }) { at = CGPoint(x: button.midX, y: button.midY) }
+        }
+        coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: at.x, dy: at.y)).tap()
     }
 }

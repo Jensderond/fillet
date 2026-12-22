@@ -21,14 +21,15 @@ crash log), which you can read with `xcrun xcresulttool export attachments --pat
 Use one simulator per writer. Simulators share the Mac's network, so each one has its own agent
 (MCP) port. The wrapper chooses the port from the simulator's name.
 
-| Name          | UDID                                   | MCP port |
-|---------------|----------------------------------------|----------|
-| Fillet Docs 1 | `24746C17-A294-44FA-978A-95BE26DE248B` | 7901     |
-| Fillet Docs 2 | `47A8752B-EFC3-4984-8917-8E2696E6D7A1` | 7902     |
-| Fillet Docs 3 | `4B388507-3A2C-436A-A591-D133A0025C7B` | 7903     |
-| Fillet Docs 4 | `23E437AD-0F85-4A84-9C71-9D9C63F610CB` | 7904     |
+| Name          | MCP port |
+|---------------|----------|
+| Fillet Docs 1 | 7901     |
+| Fillet Docs 2 | 7902     |
+| Fillet Docs 3 | 7903     |
+| Fillet Docs 4 | 7904     |
 
-All four are iPad Pro (12.9-inch) (6th generation) on iOS 26.5, the owner's iPad size: 1366×1024 pt
+`simctl` takes these names in place of a UDID. All four are iPad Pro (12.9-inch) (6th generation) on
+the newest iOS (last checked on 27.2), the owner's iPad size: 1366×1024 pt
 in landscape, so a full screenshot is **2732×2048 px**. Never run two specs on the same simulator
 at the same time. Different simulators can run in parallel; three concurrent runs worked. The
 simulators stay booted (headless) after a run. To free memory, run `xcrun simctl shutdown "Fillet Docs 1"`.
@@ -75,9 +76,9 @@ Top-level keys (all optional):
 
 | Key | Meaning |
 |---|---|
-| `start` | `"new"` (default) taps New Design. `{"open": "name.fillet"}` opens that file from the launch browser. `"none"` stays on the launch screen, in portrait. |
-| `fixture` | A `.fillet` file that the wrapper copies into the app's Documents before launch. Pair it with `{"open": …}`. |
-| `fixtures` | More files to copy there, as a list: several designs for the browser, or a `.step` to import. |
+| `start` | `"new"` (default) taps New Design. `{"open": "name.fillet"}` taps New Design too, but starts it with that file's design (see [Fixtures](#gotchas)). `"none"` stays on the launch screen, in portrait. |
+| `fixture` | A `.fillet` file that the wrapper copies into the app's Documents before launch. Pair it with `{"open": …}`; without that nothing opens it. |
+| `fixtures` | More files to copy there, as a list, such as a `.step` to import. On iOS 27 the launch browser doesn't list them. |
 | `appearance` | `light` (default) or `dark`. The wrapper reads it. |
 | `port` | Overrides the per-simulator MCP port. |
 | `appPort` | `true` forces no port: the app picks its own, as for a user (7878, then 7879–7888), so the Agents popover shows a real address. `mcp` steps can't reach the app then. |
@@ -125,33 +126,41 @@ Their output is in `build/docs-shots/sample/`.
 
 | Situation | Time |
 |---|---|
-| Warm simulator, no rebuild | 20–30 s per spec, including the clean reinstall |
-| New Design hits DocumentManager error 1 | ~45–50 s (the harness recovers) |
-| First run on a just-created simulator | ~100 s (boot, plus relaunches until the browser can open files) |
-| Rebuild after a source change | ~55 s (incremental; one build at a time, other runs wait on a lock) |
+| Warm simulator, no rebuild | 35–55 s per spec on a busy Mac, including the clean reinstall |
+| First run after a boot, or a very busy Mac (load above 500) | 2–5 min; the app relaunches if New Design didn't open in 20 s |
+| Rebuild after a source change | 10–35 s (incremental; one build at a time, other runs wait on a lock) |
 
 ## Gotchas
 
 - **DocumentManager error 1.** In the simulator, New Design often creates `Untitled.fillet` but
   can't open it. The test dismisses the alert and taps the file in the browser. If that fails, it
-  relaunches the app, up to three launches. On a newly created simulator, the browser can't open
-  any file for the first minute or two. `--setup` does a warm-up run on each simulator. If a run
-  still fails with "Couldn't open … after three launches", run it again.
+  relaunches the app, up to three launches. A newly created simulator can need those relaunches, so
+  `--setup` does a warm-up run on each one. If a run still fails with "Couldn't open … after three
+  launches", run it again.
 - **Tap coordinates** are points in the current orientation (1366×1024 in landscape, 1024×1366 in
-  portrait), from the top-left of the screen. Prefer labels. The launch screen's accessibility
-  frames don't match its drawing, so the test taps New Design at a measured portrait point. That is
-  why the app opens in portrait and rotates afterwards.
+  portrait), from the top-left of the screen. Prefer labels.
+- **The launch screen** (`tapNewDesign` in `App/UITests/DocumentWindowUITestCase.swift`) has two
+  buttons called New Design on iOS 27: the one that shows, and a hidden copy under the document
+  browser that `firstMatch` can pick. The test taps the top one. On iOS 26 the accessibility frames
+  don't match the drawing, so there it taps a measured portrait point. That is why the app opens in
+  portrait and rotates afterwards. If every launch fails without a "DOCS-OPEN: New Design hit …"
+  line in the log, the tap missed: compare its point in the log with the screen recording.
 - **Waiting for recompute.** An `mcp` call returns once the step has been made, but the agent pill
   stays up 2.6 s and big recomputes show "Updating". `idle` (which every screenshot runs by default)
   waits for both. After loading a heavy fixture, or after a `tap` that changes the design, add an
   explicit `idle`.
 - **Hide panels before framing.** `set_view` frames the part for the viewport as it is. Toggle the
   browser first, then call `set_view`.
+- **Fixtures open through New Design.** The iOS 27 simulator's browser shows the app's folder as
+  empty, and its search lags and finds files of uninstalled copies. So the test launches the app with
+  `FILLET_NEW_DESIGN=<file>` (debug builds only, `App/Sources/FilletApp.swift`), and New Design makes
+  an `Untitled.fillet` with the fixture's design. The title is then "Untitled": for another one, add an
+  `mcp` step with `rename_design`.
 - **Fixtures keep their rollback marker.** The frog benchmark opens at "Showing step 0 of 80". Tap
   `{"labelContains": "Play to end"}`.
 - **Making a fixture:** build it over MCP, add `{"do": "save"}`, and keep the run's app with
   `--keep-app` on the next run, or copy the file out:
-  `cp "$(xcrun simctl get_app_container 24746C17-A294-44FA-978A-95BE26DE248B app.fillet.Fillet data)/Documents/Bracket.fillet" …`.
+  `cp "$(xcrun simctl get_app_container "Fillet Docs 1" app.fillet.Fillet data)/Documents/Bracket.fillet" …`.
   Without `save`, the file on disk is still empty when the test ends.
 - **Typing** brings up the on-screen keyboard, and it shows in screenshots. Finish with "Done" or
   `key return` and wait before taking the shot.

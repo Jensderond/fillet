@@ -38,8 +38,7 @@ final class SnappingUITests: XCTestCase {
     func openSketch() {
         XCTAssertTrue(app.buttons["New Design"].firstMatch.waitForExistence(timeout: 10), "launch screen")
         sleep(1)
-        // The launch scene's accessibility frames don't match its drawing: tap the button where it shows.
-        point(516, 435).tap()
+        app.tapNewDesign()
         // In the simulator the new file is often made but not opened (DocumentManager error 1):
         // open the newest file from Recents instead.
         if !app.buttons["Sketch"].firstMatch.waitForExistence(timeout: 5) {

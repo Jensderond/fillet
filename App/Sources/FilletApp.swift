@@ -1,3 +1,4 @@
+import FilletCore
 import SwiftUI
 
 struct FilletApp: App {
@@ -19,8 +20,24 @@ struct FilletApp: App {
         #endif
     }
 
+    /// What New Design starts with: an empty design. In debug builds `FILLET_NEW_DESIGN=<file.fillet>`
+    /// (in the app's Documents) starts it with that file's design, for UI tests: the iOS 27
+    /// simulator's document browser doesn't list files put there from outside.
+    private static func newDocument() -> FilletDocument {
+        #if DEBUG
+        if let name = ProcessInfo.processInfo.environment["FILLET_NEW_DESIGN"] {
+            do {
+                return FilletDocument(model: try Document(data: Data(contentsOf: .documentsDirectory.appending(path: name))))
+            } catch {
+                fatalError("FILLET_NEW_DESIGN: can't open \(name) in Documents: \(error)")
+            }
+        }
+        #endif
+        return FilletDocument()
+    }
+
     var body: some Scene {
-        DocumentGroup(newDocument: FilletDocument()) { file in
+        DocumentGroup(newDocument: Self.newDocument()) { file in
             EditorView(document: file.$document, fileURL: file.fileURL)
         }
         .commands { FilletCommands() }

@@ -129,10 +129,14 @@ if [ $keep_app = 0 ]; then
     xcrun simctl uninstall "$UDID" "$BUNDLE_ID" > /dev/null 2>&1 || true
 fi
 xcrun simctl install "$UDID" "$APP"
+DOCUMENTS="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)/Documents"
 if [ ${#FIXTURES[@]} -gt 0 ]; then
-    CONTAINER=$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)
-    mkdir -p "$CONTAINER/Documents"
-    cp "${FIXTURES[@]}" "$CONTAINER/Documents/"
+    mkdir -p "$DOCUMENTS"
+    cp "${FIXTURES[@]}" "$DOCUMENTS/"
+fi
+OPEN=$(spec_value start.open)
+if [ -n "$OPEN" ] && [ ! -f "$DOCUMENTS/${OPEN%.fillet}.fillet" ]; then
+    echo "No $OPEN in the app's Documents to open: is it the spec's \"fixture\"?" >&2; exit 2
 fi
 
 stamp=$(date +%Y%m%d-%H%M%S)

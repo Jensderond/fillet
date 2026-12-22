@@ -11,8 +11,8 @@ import XCTest
 ///
 ///     {
 ///       "start": "new",                     // "new" (default): New Design; "none": stay on the launch
-///                                           //   screen; {"open": "Bracket.fillet"}: open that file from the
-///                                           //   browser (the wrapper copies "fixture" into the app first)
+///                                           //   screen; {"open": "Bracket.fillet"}: New Design, starting
+///                                           //   with that file (the wrapper copies "fixture" into the app first)
 ///       "fixture": "fixtures/bracket.fillet", // optional, read by the wrapper
 ///       "appearance": "light",              // optional, read by the wrapper ("light" | "dark")
 ///       "port": 7901,                       // optional, read by the wrapper (default: per simulator)
@@ -66,10 +66,13 @@ final class DocsScreenshotUITests: DocumentWindowUITestCase {
             return
         }
         spec = object
-        // The open flow taps launch-screen points that are measured in portrait.
+        // The open flow expects the launch screen in portrait.
         XCUIDevice.shared.orientation = .portrait
         app = XCUIApplication()
         app.launchEnvironment = ["FILLET_MCP": "1", "FILLET_MCP_PORT": port]
+        if let file = (spec["start"] as? [String: Any])?["open"] as? String {
+            app.launchEnvironment["FILLET_NEW_DESIGN"] = file.hasSuffix(".fillet") ? file : file + ".fillet"
+        }
         app.launchArguments = spec["launchArguments"] as? [String] ?? []
         app.launch()
     }
@@ -94,8 +97,9 @@ final class DocsScreenshotUITests: DocumentWindowUITestCase {
     private func start() throws {
         let start = spec["start"]
         if let open = start as? [String: Any] {
-            guard let name = open["open"] as? String else { throw failure("`start` needs {\"open\": \"File.fillet\"}") }
-            try openFile(name)
+            // `setUp` told the app to start New Design with this file's design.
+            guard open["open"] is String else { throw failure("`start` needs {\"open\": \"File.fillet\"}") }
+            try openNew()
             return
         }
         switch start as? String ?? "new" {
@@ -121,8 +125,7 @@ final class DocsScreenshotUITests: DocumentWindowUITestCase {
             XCTAssertTrue(app.buttons["New Design"].firstMatch.waitForExistence(timeout: 15), "launch screen")
             sleep(1)
             if round > 1, cell(prefix: "Untitled").exists, openFromBrowser(prefix: "Untitled", attempts: 1) { return }
-            // The launch scene's accessibility frames don't match its drawing: tap where the button shows.
-            point(516, 435).tap()
+            app.tapNewDesign()
             let alert = app.alerts.firstMatch
             let deadline = Date().addingTimeInterval(20)
             while !editorOpen.exists, !alert.exists, Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
@@ -134,30 +137,6 @@ final class DocsScreenshotUITests: DocumentWindowUITestCase {
             if openFromBrowser(prefix: "Untitled", attempts: 2) { return }
         }
         throw openFailure("a new design")
-    }
-
-    /// Opens a file from the launch screen's browser (the wrapper put fixtures in the app's Documents).
-    private func openFile(_ name: String) throws {
-        let file = name.hasSuffix(".fillet") ? name : name + ".fillet"
-        for round in 1...3 {
-            if round > 1 { relaunch(round) }
-            XCTAssertTrue(app.buttons["New Design"].firstMatch.waitForExistence(timeout: 15), "launch screen")
-            sleep(1)
-            if !cell(prefix: file + ",").waitForExistence(timeout: 5) {
-                // A fresh install shows Recents, which doesn't list files nobody opened yet.
-                app.buttons["Browse"].firstMatch.tap()
-                sleep(2)
-            }
-            if !cell(prefix: file + ",").waitForExistence(timeout: 3) {
-                // Browse can land in an empty iCloud Drive: go to On My iPad › Fillet.
-                let local = app.cells["DOC.sidebar.item.On My iPad"].firstMatch
-                if local.exists { local.tap(); sleep(2) }
-                let folder = cell(prefix: "Fillet,")
-                if folder.waitForExistence(timeout: 3) { folder.tap(); sleep(2) }
-            }
-            if openFromBrowser(prefix: file + ",", attempts: 2) { return }
-        }
-        throw openFailure(file)
     }
 
     private func relaunch(_ round: Int) {
