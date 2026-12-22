@@ -300,6 +300,17 @@ enum DebugAutomation {
             await settle(session)
             checkUndoState(session, expectUndo: true, expectRedo: false, "Redo restores and Redo is spent")
             check(session.document == after, "Redo restored the document")
+            // An agent's steps undo one at a time, although no event comes between them here.
+            let agent = LiveWorkspace(session: session)
+            for name in ["Agent 1", "Agent 2"] {
+                var doc = session.document
+                doc.name = name
+                _ = await agent.commit(doc, action: "Rename \(name)")
+            }
+            _ = await agent.undo()
+            check(session.document.name == "Agent 1", "Undo takes back one agent step")
+            _ = await agent.undo()
+            check(session.document == after, "Undo takes back the other, and nothing of the user's")
         } else {
             log("no undo manager in this host; undo checks skipped")
         }

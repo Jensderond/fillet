@@ -54,6 +54,7 @@ final class LiveWorkspace: DesignWorkspace {
         guard let session else { return await evaluated() }
         // An agent's step replaces whatever the user had open in the inspector (like starting a tool does).
         session.commitEdit()
+        session.undoManager?.startStep()
         session.perform(action) { $0 = newDocument }
         agentResults.insert(AgentResult(document: session.document.hashValue, action: action))
         let model = await session.settledModel()
@@ -106,6 +107,22 @@ final class LiveWorkspace: DesignWorkspace {
     func nameFile(_ name: String) async -> FileNaming {
         guard let session else { return .kept("this design's window was closed") }
         return await DocumentNaming.name(session, name)
+    }
+}
+
+extension UndoManager {
+    /// Makes what's registered next an undo step of its own.
+    ///
+    /// The manager puts everything up to the app's next event in one group. While the user works in
+    /// another app there are no events, and a script's steps come faster anyway: an agent's steps
+    /// would all undo at once, or along with the user's last edit. The group has to be followed by a
+    /// new one right away: until the next event, registering outside a group is an exception.
+    func startStep() {
+        guard groupsByEvent, !isUndoing, !isRedoing, groupingLevel <= 1 else { return }
+        if groupingLevel == 1 { endUndoGrouping() }
+        beginUndoGrouping()
+        // Outside an event's group that opened two: the event's, and ours inside it.
+        if groupingLevel == 2 { endUndoGrouping() }
     }
 }
 
