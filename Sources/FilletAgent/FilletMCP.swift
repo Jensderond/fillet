@@ -75,6 +75,8 @@ public enum FilletMCP {
         - Then fillet/chamfer edges, shell, hole (drilled, counterbored or countersunk holes in a flat face; screw presets like "m3-clearance" use the `clearance` parameter for the printer's fit), press_pull faces (move them in or out), combine, move_bodies (rotate about a centre, translate), mirror, pattern.
         - Soft, organic characters: overlap rounded parts and join them (combine), then fillet the seams where they \
           meet (edges {"created_by": "<the join step>"}) with small radii.
+        - Last, supports: thin fins under overhangs that carry them while they print and snap off by hand, so the part \
+          prints with the slicer's supports off. Try another way up or a chamfer first (get_skill "supports").
         - set_body_color gives bodies display colours (hex like "#4CAF50" or a name like "green").
         - render_view with presentation: true shows a clean product shot (no edges or grid).
 
@@ -187,7 +189,7 @@ struct FilletTools {
     private var getDesign: MCPTool {
         MCPTool(
             name: "get_design", title: "Read design",
-            description: "Overview of the open design: parameters, the timeline of steps (with status and errors) and the bodies with their bounds.",
+            description: "Overview of the open design: parameters, the timeline of steps (with status, errors and warnings) and the bodies with their bounds.",
             inputSchema: Self.object(["detail": Self.boolean("Include volume, area and face/edge counts per body")]),
             readOnly: true
         ) { args in
@@ -200,7 +202,7 @@ struct FilletTools {
     private var getFeature: MCPTool {
         MCPTool(
             name: "get_feature", title: "Read step",
-            description: "Full definition of one step as JSON (the format edit_feature patches). Sketches also list their shapes, plane axes and closed regions.",
+            description: "Full definition of one step as JSON (the format edit_feature patches). Sketches also list their shapes, plane axes and closed regions, a Supports step the overhangs it found.",
             inputSchema: Self.object(["feature": Self.string("Step name or id (`name` works too)")], required: ["feature"]),
             readOnly: true
         ) { args in
@@ -346,7 +348,7 @@ struct FilletTools {
         ]
         return MCPTool(
             name: "render_view", title: "Render view",
-            description: "Renders the design to a PNG image you can look at, like a screenshot of the viewport (bed included). Use it after changes to check the shape. For a close-up of one spot give `target` and `size`; to see how parts fit inside, a `section` cut (orthographic shows it true to scale); `hide` leaves bodies out.",
+            description: "Renders the design to a PNG image you can look at, like a screenshot of the viewport (bed included). Use it after changes to check the shape. For a close-up of one spot give `target` and `size`; to see how parts fit inside, a `section` cut (orthographic shows it true to scale); `hide` leaves bodies out. Fins of a Supports step are green.",
             inputSchema: Self.object(props), readOnly: true
         ) { args in
             let a = Args(args)

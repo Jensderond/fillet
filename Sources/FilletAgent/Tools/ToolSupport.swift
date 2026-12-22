@@ -619,6 +619,7 @@ enum Describe {
             "bounds": bounds(b.shape),
         ]
         if let c = r.document.bodyColors[b.ref] { o["color"] = .string(c) }
+        if b.isSupport { o["snap_off_fins"] = true }
         // Hidden by the user (saved in the file): renders and exports leave it out.
         if r.document.hiddenBodies.contains(b.ref) { o["hidden"] = true }
         if let f = r.document.feature(b.lastFeature), b.lastFeature != b.ref.feature { o["last_changed_by"] = .string(f.name) }
@@ -704,8 +705,14 @@ enum Describe {
             let faces = t.faces.isEmpty ? "every face but the bed's" : "\(t.faces.count) faces"
             return "\(t.pattern) texture on \(faces) of \(body(t.body))\(values.isEmpty ? "" : ", \(values)")"
         case .supports(let s):
-            let overhangs = s.faces.isEmpty ? "the overhangs" : "\(s.faces.count) faces"
-            return "fins every \(s.spacing) under \(overhangs)"
+            let on = s.faces.isEmpty ? s.bodies : s.faces.map(\.body).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+            let overhangs = s.faces.isEmpty ? "the overhangs" : "\(s.faces.count) \(s.faces.count == 1 ? "face" : "faces")"
+            let changed = SupportsValue.allCases.compactMap { value -> String? in
+                guard value != .spacing, let expr = s[value], expr != value.defaultValue.map({ Expr($0) }) else { return nil }
+                return "\(value.argument)=\(expr)"
+            }
+            return "fins every \(s.spacing) under \(overhangs)\(on.isEmpty ? "" : " of " + on.map(body).joined(separator: ", "))"
+                + (changed.isEmpty ? "" : ", " + changed.joined(separator: " "))
         case .unknown(let t, _): return "unsupported \(t)"
         }
     }

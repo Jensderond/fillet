@@ -56,6 +56,23 @@ struct ScriptTests {
         #expect(b.printed.all == [#"tallest 32 {"ok":true}"#])
     }
 
+    @Test func supportsWorkInAScript() async throws {
+        let b = try await Bench()
+        try await b.session.run("""
+            fillet.primitive({ name: "Post", kind: "box", dimensions: { width: 10, depth: 30, height: 30 }, at: [0, 0, 0] });
+            fillet.primitive({ name: "Bar", kind: "box", dimensions: { width: 70, depth: 30, height: 5 }, at: [0, 0, 25], operation: "join", targets: "Post" });
+            const { step, supports } = fillet.supports({ name: "Fins", bodies: "Post", spacing: 6, side_gap: 0.5 });
+            fillet.edit_feature({ feature: "Fins", changes: { kind: { tooth_width: 1 } } });
+            print(step.type, step.status, typeof supports.fins, Array.isArray(supports.overhangs));
+            print(fillet.check_print().overhang_area_mm2);
+            """)
+        #expect(b.printed.all == ["supports ok number true", "1800"])
+        guard case .supports(let s) = b.workspace.document.features.last?.kind else { Issue.record("expected a supports step"); return }
+        #expect(s == Supports(bodies: s.bodies, [.spacing: 6, .sideGap: 0.5, .toothWidth: 1]) && s.bodies.count == 1)
+        // A typo is refused, not passed over.
+        #expect(await b.failure(#"fillet.supports({ sidegap: 1 })"#)?.message.contains("side_gap") == true)
+    }
+
     @Test func variablesStayBetweenRuns() async throws {
         let b = try await Bench()
         #expect(try await b.session.run("let n = 2; n * 3") == "6")
@@ -175,6 +192,20 @@ struct StepLineTests {
             "✓ gap = 0.25",
             "✓ deleted Dot",
         ])
+    }
+
+    /// Fins say more by their number than by their volume.
+    @Test func supportsReportTheirFins() async throws {
+        let tool = ToolInfo(name: "supports", title: "Supports", description: "", inputSchema: [:], readOnly: false)
+        func line(_ fins: Double, _ teeth: Double, warnings: JSONValue = []) -> String? {
+            StepLine.text(tool, ["step": ["name": "Fins", "type": "supports"], "design": ["warnings": warnings],
+                                 "supports": ["fins": .number(fins), "teeth": .number(teeth), "tallest_mm": 24.8]])
+        }
+        #expect(line(14, 62) == "✓ Fins  supports  14 fins, 62 teeth  up to 24.8 mm high")
+        #expect(line(1, 1) == "✓ Fins  supports  1 fin, 1 tooth  up to 24.8 mm high")
+        #expect(line(0, 0, warnings: ["No overhangs"]) == "! Fins  supports  no fins\n  No overhangs")
+        let text = try await lines(box + #"fillet.supports({ name: "Fins" })"#)
+        #expect(text.count == 2 && text[1].hasPrefix("! Fins  supports  no fins\n"))
     }
 
     @Test func aStepThatDidNothingStandsOut() async throws {

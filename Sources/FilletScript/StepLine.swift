@@ -33,6 +33,12 @@ public enum StepLine {
             let area = regions.compactMap { $0["area"]?.number }.reduce(0, +)
             return ["sketch", regions.isEmpty ? "no closed region" : "\(regions.count) region\(regions.count == 1 ? "" : "s"), \(grouped(area)) mm²"]
         }
+        if let supports = answer["supports"], let fins = supports["fins"]?.int {
+            guard fins > 0 else { return ["supports", "no fins"] }
+            func count(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
+            return ["supports", "\(count(fins, "fin", "fins")), \(count(supports["teeth"]?.int ?? 0, "tooth", "teeth"))",
+                    "up to \(plain(supports["tallest_mm"]?.number ?? 0)) mm high"]
+        }
         let bodies = answer["changed_bodies"]?.array ?? []
         let names = bodies.compactMap { $0["name"]?.string }.joined(separator: ", ")
         let kind = step["operation"]?.string ?? step["type"]?.string ?? ""

@@ -6,7 +6,7 @@ import simd
 extension FilletTools {
     var modelingTools: [MCPTool] {
         [setParameter, deleteParameter, createSketch, addSketchShapes, extrude, revolve, primitive,
-         loft, fillet, chamfer, shell, hole, pressPull, texture, combine, moveBodies, scaleBodies, mirror, pattern, layFlat,
+         loft, fillet, chamfer, shell, hole, pressPull, texture, supports, combine, moveBodies, scaleBodies, mirror, pattern, layFlat,
          editFeature, deleteFeature, setBodyColor, setBodyVisibility, export]
     }
 
@@ -638,8 +638,8 @@ extension FilletTools {
                 Changes an existing step with a JSON merge patch against its definition from get_feature, e.g. \
                 {"kind": {"distance": "25"}} or {"name": "Hat", "suppressed": true}. Arrays (like sketch shapes) are replaced \
                 whole. To point a step at different edges or faces (after a change moved them, or to round other ones), \
-                give `edges` (fillet, chamfer; a move's or pattern's axis edge) or `faces` (shell, press pull, hole, lay \
-                flat; the face a sketch, primitive or mirror sits on), picked as the tool that makes the step picks them: \
+                give `edges` (fillet, chamfer; a move's or pattern's axis edge) or `faces` (shell, press pull, hole, texture, \
+                supports, lay flat; the face a sketch, primitive or mirror sits on), picked as the tool that makes the step picks them: \
                 indices, "all" or a filter, including {"created_by": …} and {"chain_of": …}. They are picked on the bodies \
                 as they are just before the step (list_edges/list_faces with `before` show them).
                 """,
@@ -659,7 +659,11 @@ extension FilletTools {
             var patched = try JSONValue(encoding: old)
             if let changes = a["changes"] {
                 guard changes.object != nil else { throw ToolError("`changes` must be an object") }
-                patched = patched.merging(patch: changes)
+                if case .supports = old.kind {
+                    patched = patched.merging(patch: try Self.supportsPatch(changes))
+                } else {
+                    patched = patched.merging(patch: changes)
+                }
             }
             if var o = patched.object, var kind = o["kind"]?.object, kind["type"] == "sketch", let shapes = kind["shapes"] {
                 kind["shapes"] = try ShapeInput.normalized(shapes)
@@ -722,6 +726,10 @@ extension FilletTools {
         case .shell(let s): (takesEdges, current) = (false, s.body)
         case .pressPull(let p): (takesEdges, current) = (false, p.body)
         case .texture(let t): (takesEdges, current) = (false, t.body)
+        case .supports(let s):
+            // Without faces or bodies it works on all of them: the only one, if there is just one.
+            let only = r.parts.count == 1 ? r.parts[0].ref : nil
+            (takesEdges, current) = (false, s.faces.first?.body ?? s.bodies.first ?? only)
         case .layFlat(let l): (takesEdges, current) = (false, l.body)
         case .hole(let h): (takesEdges, current) = (false, h.face?.body)
         case .sketch(let s): (takesEdges, current) = (false, s.plane.referencedBodies.first)
@@ -742,7 +750,7 @@ extension FilletTools {
             }
             b = found
         } else {
-            throw ToolError("“\(f.name)” isn't on a body yet: give `body` with `\(takesEdges ? "edges" : "faces")`")
+            throw ToolError("“\(f.name)” isn't on one body: give `body` with `\(takesEdges ? "edges" : "faces")`")
         }
         let label = r.bodyLabel(b)
         let one: JSONValue = ["body": .string(b.ref.feature.uuidString), takesEdges ? "edge" : "face": value]
@@ -782,6 +790,15 @@ extension FilletTools {
             t.body = b.ref
             t.faces = refs(indices) { r.model.faceRef(body: b.ref, face: $0) }
             f.kind = .texture(t)
+        case .supports(var s):
+            guard !b.isSupport else { throw r.standsUnderFins(b) }
+            // "all" goes back to the overhangs Fillet finds, as in the tool.
+            let all = value == "all"
+            indices = all ? [] : try r.faces(of: b, value, key: "faces")
+            s.bodies = [b.ref]
+            s.faces = refs(indices) { r.model.faceRef(body: b.ref, face: $0) }
+            f.kind = .supports(s)
+            if all { return (b, [], "the overhangs of “\(label)”") }
         case .layFlat(var l):
             let (_, i, ref) = try r.faceRef(one, key: "faces")
             (l.body, l.face, indices) = (b.ref, ref, [i])

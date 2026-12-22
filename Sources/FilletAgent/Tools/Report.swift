@@ -28,7 +28,8 @@ enum Change {
             let effect = await effect(of: step ?? newFeature, ws, before: before, base: base, candidate, doc)
             guard base == ws.document else { continue }
             try check(candidate, before: before, doc: doc, newFeature: newFeature, allowFailures: allowFailures)
-            let warnings = [effect?.nothingChanged].compactMap(\.self) + drift(candidate, before: before, doc: doc, newFeature: newFeature)
+            let warnings = [effect?.nothingChanged].compactMap(\.self)
+                + found(candidate, before: before, doc: doc, step: step ?? newFeature) + drift(candidate, before: before, doc: doc, newFeature: newFeature)
             // No suspension between the check above and the commit's write, so nothing slips in between.
             return (await ws.commit(doc, action: action), warnings, effect)
         }
@@ -85,6 +86,18 @@ enum Change {
         return nil
     }
 
+    /// What steps that work want checked (see ``EvaluatedModel/stepWarnings``): all of it for `step`,
+    /// the one being made or edited, and for others only what wasn't there before the change.
+    private static func found(_ candidate: EvaluatedModel, before: EvaluatedModel, doc: Document, step: UUID?) -> [String] {
+        doc.features.flatMap { f -> [String] in
+            guard candidate.status[f.id] == .ok else { return [] }
+            let known = f.id == step ? [] : before.stepWarnings[f.id, default: []]
+            let new = candidate.stepWarnings[f.id, default: []].filter { !known.contains($0) }.map { "“\(f.name)”: \($0)" }
+            guard f.id == step, let idle = Report.withoutFins(f, candidate) else { return new }
+            return new + [idle]
+        }
+    }
+
     /// Steps that still work but whose face/edge references now land somewhere else, or only
     /// vaguely: a found face/edge much further from where it was picked than before the change,
     /// a match that has become ambiguous, or two references that now find the same edge.
@@ -102,7 +115,7 @@ enum Change {
             let distinct = { (refs: [ResolvedReference?]) in Set(refs.compactMap { $0?.index }).count }
             let merged = distinct(was) - distinct(now)
             var problems: [String] = []
-            let noun = ["shell", "layFlat", "hole", "pressPull", "texture", "sketch"].contains(f.kind.typeName) ? "face" : "edge"
+            let noun = ["shell", "layFlat", "hole", "pressPull", "texture", "supports", "sketch"].contains(f.kind.typeName) ? "face" : "edge"
             if !moved.isEmpty {
                 let far = String(format: "%.1f", moved.max() ?? 0)
                 problems.append(now.count == 1 ? "its \(noun) is now found \(far) mm from where it was picked"
@@ -154,6 +167,9 @@ enum Report {
                 "status": Describe.status(model.status[f.id]), "summary": .string(Describe.summary(f, r)),
             ]
             if f.suppressed { o["suppressed"] = true }
+            if let report = model.supports[f.id] { o["supports"] = supports(report, r, listing: false) }
+            let warnings = model.warnings(for: f)
+            if !warnings.isEmpty { o["warnings"] = .array(warnings.map { .string($0) }) }
             return .object(o)
         }
         var out: [String: JSONValue] = [
@@ -210,6 +226,7 @@ enum Report {
                 })
             }
         }
+        if let report = model.supports[id] { out["supports"] = supports(report, r) }
         out["design"] = brief(ws, model, warnings: warnings)
         return .json(.object(out))
     }
@@ -232,6 +249,9 @@ enum Report {
                 }
             }
         }
+        if let report = r.model.supports[f.id] { out["supports"] = supports(report, r) }
+        let warnings = r.model.warnings(for: f)
+        if !warnings.isEmpty { out["warnings"] = .array(warnings.map { .string($0) }) }
         if let b = r.model.body(BodyRef(f.id)) { out["body"] = Describe.body(b, r, detail: true) }
         return .object(out)
     }

@@ -1,0 +1,288 @@
+import FilletCore
+import FilletKernel
+import FilletViewport
+import Foundation
+import Testing
+
+@testable import FilletAgent
+
+/// A shelf with fins made by hand, so these tests don't depend on where Fillet would put them: a
+/// 50 mm wide block with a 22 mm deep opening under its top, and two walls standing in it.
+@MainActor
+struct FinnedShelf {
+    let client = Client()
+    let shelf: BodyRef
+    let step: UUID
+    var model: EvaluatedModel
+    /// The ceiling of the opening: a face of 50 × 22 mm at z = 25.
+    let ceiling: Int
+
+    init() async throws {
+        try await client.ok("primitive", ["kind": "box", "dimensions": [50, 30, 35], "name": "Shelf"])
+        try await client.ok("primitive", ["kind": "box", "dimensions": [50, 22, 25], "at": [0, -4, 0], "operation": "cut", "targets": "Shelf", "name": "Opening"])
+        try await client.ok("supports", ["name": "Fins"])
+        let doc = client.workspace.document
+        model = await client.workspace.evaluated()
+        shelf = BodyRef(try #require(doc.features.first).id)
+        step = try #require(doc.features.last).id
+        let part = try #require(model.body(shelf))
+        ceiling = try #require(part.shape.faceInfos.firstIndex { $0.normal.z < -0.99 && abs($0.centroid.z - 25) < 1e-6 })
+        // The real fins, if any, make way for these.
+        model.bodies.removeAll(where: \.isSupport)
+        let fins = try Shape.box(corner: Vec3(-15, -15, 0), size: Vec3(0.8, 21, 24.8))
+            .fused(with: .box(corner: Vec3(15, -15, 0), size: Vec3(0.8, 21, 24.8)))
+        var body = part
+        (body.ref, body.shape, body.lastFeature, body.isSupport) = (BodyRef(step), fins, step, true)
+        model.bodies.append(body)
+        model.meshes[body.ref] = try fins.tessellate(linearDeflection: 0.1, angularDeflection: 0.3)
+        report([region(.carried(fins: 2))])
+    }
+
+    func region(_ outcome: SupportsReport.Outcome, faces: [Int]? = nil, area: Double = 1100) -> SupportsReport.Region {
+        SupportsReport.Region(body: shelf, faces: faces ?? [ceiling], area: area, center: Vec3(0, -4, 25), lowest: 25, outcome: outcome)
+    }
+
+    mutating func report(_ regions: [SupportsReport.Region]) {
+        model.supports[step] = SupportsReport(fins: 2, teeth: 10, tallest: 24.8, regions: regions)
+    }
+
+    var resolver: Resolver { Resolver(document: client.workspace.document, model: model) }
+}
+
+@Suite("Supports tool")
+@MainActor
+struct SupportsToolTests {
+    private func shelf() async throws -> Client {
+        let c = Client()
+        try await c.ok("primitive", ["kind": "box", "dimensions": [50, 30, 35], "name": "Shelf"])
+        try await c.ok("primitive", ["kind": "box", "dimensions": [50, 22, 25], "at": [0, -4, 0], "operation": "cut", "targets": "Shelf", "name": "Opening"])
+        return c
+    }
+
+    private func step(_ c: Client, _ name: String = "Fins") throws -> Supports {
+        guard case .supports(let s) = try #require(c.workspace.document.features.first { $0.name == name }).kind else {
+            throw ToolError("“\(name)” isn't a supports step")
+        }
+        return s
+    }
+
+    /// A value added to the list is an argument of the tool, with its default, limits and help.
+    @Test func takesEveryValueOfTheList() async throws {
+        let c = Client()
+        let tools = try await c.request("tools/list")["result"]?["tools"]?.array ?? []
+        let schema = try #require(tools.first { $0["name"] == "supports" }?["inputSchema"])
+        #expect(schema["required"] == [])
+        for value in SupportsValue.allCases {
+            let text = try #require(schema["properties"]?[value.argument]?["description"]?.string, "\(value.argument)")
+            #expect(text.contains(value.limits) && text.contains(value.help))
+            if let standard = value.defaultValue { #expect(text.contains("default \(Expr(standard))")) }
+        }
+        #expect(SupportsValue.sideGap.argument == "side_gap" && SupportsValue.toothSpacing.argument == "tooth_spacing")
+    }
+
+    @Test func plainCallWorksOnEverythingWithTheDefaults() async throws {
+        let c = try await shelf()
+        let r = try await c.ok("supports")
+        #expect(r["step"]?["type"] == "supports" && r["step"]?["name"] == "Supports 1" && r["step"]?["status"] == "ok")
+        #expect(r["supports"]?["fins"]?.int != nil && r["supports"]?["overhangs"]?.array != nil)
+        #expect(try step(c, "Supports 1") == Supports())
+        // The shelf itself stays as it was.
+        #expect(await c.workspace.evaluated().bodies.first?.lastFeature == c.workspace.document.features[1].id)
+    }
+
+    @Test func passesValuesOnAsNumbersOrExpressions() async throws {
+        let c = try await shelf()
+        try await c.ok("set_parameter", ["name": "layer", "expression": 0.2])
+        try await c.ok("supports", ["name": "Fins", "bodies": "Shelf", "gap": "2 * layer", "side_gap": 0.5, "tooth_width": 1,
+                                    "tooth_spacing": 6, "foot": 0, "direction": 90])
+        let s = try step(c)
+        #expect(s == Supports(bodies: s.bodies, [.gap: "2 * layer", .sideGap: 0.5, .toothWidth: 1, .toothSpacing: 6, .foot: 0, .direction: 90]))
+        #expect(s.bodies == [BodyRef(c.workspace.document.features[0].id)])
+        let summary = try await c.ok("get_feature", ["feature": "Fins"])["summary"]?.string
+        #expect(summary == "fins every 8 under the overhangs of Shelf, gap=2 * layer side_gap=0.5 tooth_width=1 tooth_spacing=6 foot=0 direction=90")
+        // In place, with the defaults again.
+        let again = try await c.ok("supports", ["name": "Fins", "replace": true, "spacing": 6])
+        #expect(again["step"]?["replaced"] == true)
+        #expect(try step(c) == Supports([.spacing: 6]))
+    }
+
+    @Test func picksFacesByIndexOrFilter() async throws {
+        let c = try await shelf()
+        try await c.ok("primitive", ["kind": "box", "dimensions": [10, 10, 10], "at": [60, 0, 0], "name": "Block"])
+        let down: JSONValue = ["normal": [0, 0, -1], "within": ["min": [-30, -20, 20], "max": [30, 20, 30]]]
+        let faces = try await c.ok("list_faces", ["body": "Shelf", "filter": down])["faces"]?.array
+        let ceiling = try #require(faces?.first?["index"])
+        // A filter looks on every body, an index needs to know which.
+        try await c.ok("supports", ["name": "Fins", "faces": down])
+        let byFilter = try step(c)
+        #expect(byFilter.faces.count == 1 && byFilter.faces[0].signature.centroid.z == 25 && byFilter.bodies == [byFilter.faces[0].body])
+        let which = try await c.call("supports", ["faces": [ceiling]])
+        #expect(which.isError && which.text.contains("`bodies`"))
+        try await c.ok("supports", ["name": "By index", "bodies": "Shelf", "faces": [ceiling]])
+        #expect(try step(c, "By index").faces == byFilter.faces)
+        let none = try await c.call("supports", ["bodies": "Block", "faces": down])
+        #expect(none.isError && none.text.contains("No face of “Block”"))
+        let nowhere = try await c.call("supports", ["faces": ["radius": 3, "type": "sphere"]])
+        #expect(nowhere.isError && nowhere.text.contains("matches"))
+        try await c.ok("supports", ["name": "All", "bodies": "Shelf", "faces": "all"])
+        #expect(try step(c, "All").faces.isEmpty)
+    }
+
+    /// The phone a stand holds is hidden, not printed: it gets no fins.
+    @Test func leavesHiddenBodiesOut() async throws {
+        let c = try await shelf()
+        try await c.ok("primitive", ["kind": "box", "dimensions": [5, 5, 60], "at": [0, 0, 40], "name": "Phone"])
+        try await c.ok("supports", ["name": "Both"])
+        #expect(try step(c, "Both").bodies.isEmpty)
+        try await c.ok("set_body_visibility", ["bodies": "Phone", "visible": false])
+        try await c.ok("supports", ["name": "Fins"])
+        #expect(try step(c).bodies == [BodyRef(c.workspace.document.features[0].id)])
+    }
+
+    @Test func refusesWhatTheStepCannotUse() async throws {
+        let c = try await shelf()
+        let far = try await c.call("supports", ["spacing": 99])
+        #expect(far.isError && far.text.contains("Spacing must be between 2 and 40 mm"))
+        let nobody = try await c.call("supports", ["bodies": "Nope"])
+        #expect(nobody.isError && nobody.text.contains("No body named"))
+        #expect(c.workspace.document.features.count == 2)
+        let empty = try await Client().call("supports")
+        #expect(empty.isError && empty.text.contains("need a body"))
+    }
+
+    @Test func editsValuesByEitherName() async throws {
+        let c = try await shelf()
+        try await c.ok("supports", ["name": "Fins", "foot": 4])
+        let r = try await c.ok("edit_feature", ["feature": "Fins", "changes": ["kind": ["tooth_width": 1, "sideGap": 0.6, "gap": "0.2 * 2", "foot": nil]]])
+        #expect(r["supports"]?["fins"]?.int != nil)
+        #expect(try step(c) == Supports([.toothWidth: 1, .sideGap: 0.6, .gap: "0.2 * 2"]))
+        let doc = c.workspace.document
+        let unknown = try await c.call("edit_feature", ["feature": "Fins", "changes": ["kind": ["tooth_size": 1]]])
+        #expect(unknown.isError && unknown.text.contains("`tooth_size`") && unknown.text.contains("tooth_width"))
+        let tooFar = try await c.call("edit_feature", ["feature": "Fins", "changes": ["kind": ["spacing": 99]]])
+        #expect(tooFar.isError && tooFar.text.contains("Spacing must be"))
+        #expect(c.workspace.document == doc)
+        try await c.ok("edit_feature", ["feature": "Fins", "changes": ["name": "Legs", "suppressed": true]])
+        #expect(c.workspace.document.features.last?.suppressed == true)
+    }
+
+    @Test func pointsTheStepAtOtherFaces() async throws {
+        let c = try await shelf()
+        try await c.ok("supports", ["name": "Fins"])
+        // The step names no body, but there is only one.
+        let r = try await c.ok("edit_feature", ["feature": "Fins", "faces": ["normal": [0, 0, -1]]])
+        #expect(r["picked"] == "2 faces of “Shelf”")
+        #expect(try step(c).faces.map(\.signature.centroid.z).sorted() == [0, 25])
+        let back = try await c.ok("edit_feature", ["feature": "Fins", "faces": "all"])
+        #expect(back["picked"] == "the overhangs of “Shelf”")
+        let shelf = BodyRef(c.workspace.document.features[0].id)
+        #expect(try step(c) == Supports(bodies: [shelf]))
+
+        try await c.ok("primitive", ["kind": "box", "dimensions": [10, 10, 10], "at": [60, 0, 0], "name": "Block"])
+        try await c.ok("supports", ["name": "More"])
+        let which = try await c.call("edit_feature", ["feature": "More", "faces": ["extreme": "-z"]])
+        #expect(which.isError && which.text.contains("give `body`"))
+        try await c.ok("edit_feature", ["feature": "More", "body": "Block", "faces": ["extreme": "-z"]])
+        #expect(try step(c, "More").faces.map(\.body) == [BodyRef(c.workspace.document.features[3].id)])
+        let edges = try await c.call("edit_feature", ["feature": "More", "edges": "all"])
+        #expect(edges.isError && edges.text.contains("give `faces`"))
+    }
+
+    @Test func aFaceFoundElsewhereIsCalledAFace() async throws {
+        let c = Client()
+        try await c.ok("set_parameter", ["name": "shift", "expression": 0])
+        try await c.ok("primitive", ["kind": "box", "dimensions": [40, 40, 10], "position": ["shift", 0], "name": "Block"])
+        try await c.ok("supports", ["name": "Fins", "faces": ["extreme": "-z"]])
+        let moved = try await c.ok("set_parameter", ["name": "shift", "expression": 8])
+        let warning = try #require(moved["design"]?["warnings"]?.array?.compactMap(\.string).first { $0.contains("may now work on") })
+        #expect(warning.contains("“Fins” may now work on different faces") && warning.contains("`faces`"))
+    }
+
+    @Test func finsAreNoPlaceForFins() async throws {
+        let sample = try await FinnedShelf()
+        let r = sample.resolver
+        #expect(throws: ToolError.self) { try FilletTools.overhangs(bodies: "Fins", faces: nil, hidden: [], r) }
+        let (bodies, faces) = try FilletTools.overhangs(bodies: nil, faces: ["normal": [0, 0, -1]], hidden: [], r)
+        #expect(bodies == [sample.shelf] && faces.allSatisfy { $0.body == sample.shelf })
+        var again = Feature(name: "More", .supports(Supports()))
+        #expect(throws: ToolError.self) { try FilletTools.repoint(&again, edges: nil, faces: "all", body: "Fins", r) }
+    }
+}
+
+@Suite("Supports in reports")
+@MainActor
+struct SupportsReportingTests {
+    @Test func listsWhatNeedsAttentionFirst() async throws {
+        var sample = try await FinnedShelf()
+        sample.report([
+            sample.region(.leftOut(.lip), faces: [1], area: 900), sample.region(.carried(fins: 2)),
+            sample.region(.leftOut(.noRoom), faces: [2], area: 40), sample.region(.leftOut(.tooLow), faces: [3], area: 55.55),
+        ])
+        let report = try #require(sample.model.supports[sample.step])
+        let r = Report.supports(report, sample.resolver)
+        #expect(r["fins"] == 2 && r["teeth"] == 10 && r["tallest_mm"] == 24.8 && r["foot_teeth"] == nil)
+        #expect(r["carried_area_mm2"] == 1100 && r["unsupported_area_mm2"] == 95.6)
+        let overhangs = try #require(r["overhangs"]?.array)
+        #expect(overhangs.map { $0["area_mm2"]?.number } == [55.6, 40, 1100, 900])
+        #expect(overhangs[0]["left_out"] == "is too close to what is below it" && overhangs[0]["prints_without_fins"] == false)
+        #expect(overhangs[1]["fins"] == 0 && overhangs[1]["try"]?.string?.contains("side_gap") == true)
+        #expect(overhangs[2] == ["body": "Shelf", "faces": [.number(Double(sample.ceiling))], "area_mm2": 1100, "center": [0, -4, 25], "height": 25, "fins": 2])
+        #expect(overhangs[3]["prints_without_fins"] == true && overhangs[3]["try"] == nil)
+    }
+
+    @Test func keepsLongListsShort() async throws {
+        var sample = try await FinnedShelf()
+        sample.report((0..<30).map { sample.region(.leftOut(.lip), faces: Array(0..<(20 + $0)), area: Double($0)) } + [sample.region(.leftOut(.noRoom), area: 1)])
+        let r = Report.supports(try #require(sample.model.supports[sample.step]), sample.resolver)
+        let overhangs = try #require(r["overhangs"]?.array)
+        #expect(overhangs.count == 20 && r["overhangs_note"]?.string?.hasPrefix("20 of 31") == true)
+        #expect(overhangs[0]["prints_without_fins"] == false)
+        #expect(overhangs[1]["faces"]?.array?.count == 12 && overhangs[1]["face_count"] == 49)
+    }
+
+    @Test func theDesignShowsTheStepItsFinsAndItsWarnings() async throws {
+        var sample = try await FinnedShelf()
+        let warning = "The fins are for the shape before “Round”"
+        sample.model.stepWarnings[sample.step] = [warning]
+        let ws = sample.client.workspace
+        let design = Report.design(ws, sample.model, detail: true)
+        let step = try #require(design["steps"]?.array?.last)
+        #expect(step["type"] == "supports" && step["summary"] == "fins every 8 under the overhangs")
+        #expect(step["supports"]?["fins"] == 2 && step["supports"]?["overhangs"] == nil)
+        #expect(step["warnings"] == [.string(warning)])
+        #expect(design["steps"]?.array?.first?["warnings"] == nil)
+        #expect(design["bodies"]?.array?.map { $0["snap_off_fins"] } == [nil, true])
+        #expect(design["bodies"]?.array?.last?["solids"] == 2)
+
+        let feature = try #require(ws.document.features.last)
+        let full = try Report.feature(feature, sample.resolver)
+        #expect(full["supports"]?["overhangs"]?.array?.count == 1 && full["warnings"] == [.string(warning)])
+        #expect(full["feature"]?["kind"]?["toothWidth"] == "0.8")
+    }
+
+    @Test func aStepWithoutFinsSaysWhyUnlessItsOwnWarningDoes() async throws {
+        var sample = try await FinnedShelf()
+        let feature = try #require(sample.client.workspace.document.features.last)
+        #expect(Report.withoutFins(feature, sample.model) == nil)
+        sample.model.supports[sample.step] = SupportsReport()
+        #expect(Report.withoutFins(feature, sample.model)?.contains("no surface leans out more than its angle (55° from vertical)") == true)
+        sample.model.supports[sample.step] = SupportsReport(regions: [sample.region(.leftOut(.bridge))])
+        #expect(Report.withoutFins(feature, sample.model)?.contains("print without them") == true)
+        sample.model.stepWarnings[sample.step] = ["No overhangs found"]
+        #expect(Report.withoutFins(feature, sample.model) == nil)
+    }
+
+    @Test func finsAreDrawnInTheirOwnColour() async throws {
+        let sample = try await FinnedShelf()
+        var doc = sample.client.workspace.document
+        let fins = try #require(sample.model.bodies.last), part = try #require(sample.model.bodies.first)
+        let green = try #require(ViewportColor(hexString: EvaluatedBody.supportColor))
+        #expect(DesignRendering.scene(document: doc, model: sample.model).bodies.map(\.color) == [nil, green])
+        doc.bodyColors[fins.ref] = "#FF0000"
+        #expect(fins.displayColor(in: doc) == "#FF0000" && part.displayColor(in: doc) == nil)
+        // Other fins are another shape, so the viewport doesn't keep the old ones.
+        var other = fins
+        other.shape = try .box(corner: .zero, size: Vec3(0.8, 21, 24.8))
+        #expect(other.displayVersion != fins.displayVersion)
+    }
+}
