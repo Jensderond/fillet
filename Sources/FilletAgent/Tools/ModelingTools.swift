@@ -904,19 +904,25 @@ extension FilletTools {
     private var export: MCPTool {
         MCPTool(
             name: "export", title: "Export",
-            description: "Writes the visible bodies (or just `bodies`) to a 3MF (for Bambu Studio, one object with a part per body), STL or STEP file, or the whole design to a .fillet file, and returns its path.",
+            description: "Writes the visible bodies (or just `bodies`) to a 3MF (for Bambu Studio, one object with a part per body), STL or STEP file, or the whole design to a .fillet file, and returns its path. The fins of Supports steps go along unless `supports` is false.",
             inputSchema: Self.object(["format": Self.string("File format", enum: ["3mf", "stl", "step", "fillet"]),
                                       "path": Self.string("Where to write (default: a temporary folder)"),
-                                      "bodies": Self.outputBodies], required: ["format"]),
+                                      "bodies": Self.outputBodies,
+                                      "supports": Self.boolean("false leaves out the fins of Supports steps, for the bare part (default true); in a .fillet file those steps are then suppressed")],
+                                     required: ["format"]),
             readOnly: true
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
             let model = await ws.evaluated()
             let r = Resolver(document: ws.document, model: model)
-            let bodies = try Self.outputBodies(a, ws, model)
+            let withSupports = a.bool("supports", default: true)
+            let chosen = try Self.outputBodies(a, ws, model)
+            let bodies = chosen.toExport(includingSupports: withSupports)
             let format = try a.string("format").lowercased()
-            guard !bodies.isEmpty || format == "fillet" else { throw ToolError("There are no visible bodies to export") }
+            guard !bodies.isEmpty || format == "fillet" else {
+                throw ToolError(chosen.isEmpty ? "There are no visible bodies to export" : "Without the fins there are no visible bodies to export")
+            }
             let base = (ws.document.name ?? ws.title).replacingOccurrences(of: "/", with: "-")
             let ext = format == "step" ? "step" : format
             let url = a.optionalString("path").map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
@@ -931,7 +937,11 @@ extension FilletTools {
             case "step":
                 try Shape.exportSTEP(bodies.map { ($0.shape, r.bodyLabel($0)) }, url: url)
             case "fillet":
-                try ws.document.encoded().write(to: url, options: .atomic)
+                var doc = ws.document
+                if !withSupports {
+                    for i in doc.features.indices { if case .supports = doc.features[i].kind { doc.features[i].suppressed = true } }
+                }
+                try doc.encoded().write(to: url, options: .atomic)
             default:
                 throw ToolError("`format` must be 3mf, stl, step or fillet")
             }
@@ -940,6 +950,9 @@ extension FilletTools {
                 "path": .string(url.path), "bytes": .number(Double(size)), "bodies": .number(Double(bodies.count)),
                 "body_names": .array(bodies.map { .string(r.bodyLabel($0)) }),
             ]
+            // Naming just the part in `bodies` loses its fins too, and a slicer won't say so.
+            let fins = model.bodies.filter { fins in fins.isSupport && !bodies.contains { $0.ref == fins.ref } }
+            if !fins.isEmpty, format != "fillet" || !withSupports { out["fins_left_out"] = .array(fins.map { .string(r.bodyLabel($0)) }) }
             // For the `fillet` command, which writes the file where the user wants it: macOS keeps other
             // programs out of the app's folder, and an iPad's is on another device. Not in the schema,
             // since an agent would get megabytes of text it can't use.

@@ -207,6 +207,23 @@ struct SupportsToolTests {
         var again = Feature(name: "More", .supports(Supports()))
         #expect(throws: ToolError.self) { try FilletTools.repoint(&again, edges: nil, faces: "all", body: "Fins", r) }
     }
+
+    /// The bare part for a slicer's own supports, in each format.
+    @Test func exportsWithOrWithoutFins() async throws {
+        let c = try await shelf()
+        try await c.ok("supports", ["name": "Fins"])
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("supports-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: url) }
+        for format in ["3mf", "stl", "step"] {
+            let bare = try await c.ok("export", ["format": .string(format), "path": .string(url.path), "supports": false])
+            #expect(bare["body_names"] == ["Shelf"], "\(format)")
+        }
+        try await c.ok("export", ["format": "fillet", "path": .string(url.path), "supports": false])
+        #expect(try Document(data: Data(contentsOf: url)).features.map(\.suppressed) == [false, false, true])
+        try await c.ok("export", ["format": "fillet", "path": .string(url.path)])
+        #expect(try Document(data: Data(contentsOf: url)) == c.workspace.document)
+        #expect(c.workspace.document.features.allSatisfy { !$0.suppressed })
+    }
 }
 
 @Suite("Supports in reports")

@@ -64,9 +64,9 @@ struct ScriptTests {
             const { step, supports } = fillet.supports({ name: "Fins", bodies: "Post", spacing: 6, side_gap: 0.5 });
             fillet.edit_feature({ feature: "Fins", changes: { kind: { tooth_width: 1 } } });
             print(step.type, step.status, typeof supports.fins, Array.isArray(supports.overhangs));
-            print(fillet.check_print().overhang_area_mm2);
+            print(fillet.check_print().overhang_area_mm2, fillet.export({ format: "stl", supports: false }).body_names);
             """)
-        #expect(b.printed.all == ["supports ok number true", "1800"])
+        #expect(b.printed.all == ["supports ok number true", #"1800 ["Post"]"#])
         guard case .supports(let s) = b.workspace.document.features.last?.kind else { Issue.record("expected a supports step"); return }
         #expect(s == Supports(bodies: s.bodies, [.spacing: 6, .sideGap: 0.5, .toothWidth: 1]) && s.bodies.count == 1)
         // A typo is refused, not passed over.
