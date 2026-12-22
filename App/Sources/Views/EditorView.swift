@@ -682,6 +682,9 @@ struct ToolStrip: View {
                                    unavailable: session.unavailableReason(.layFlat)) { session.startLayFlat() }
                         ToolButton("Overhangs", "angle", active: session.showOverhangs, toggle: true,
                                    unavailable: session.showOverhangs ? nil : session.unavailableReason(.overhangs)) { session.showOverhangs.toggle() }
+                        ToolButton("Supports", Supports.toolSymbol, active: session.editingKind == "supports",
+                                   unavailable: session.unavailableReason(.supports), shortcut: "U",
+                                   detail: "thin fins under overhangs that snap off after printing") { session.startSupports() }
                         ToolButton("Measure", "ruler", active: session.measure != nil,
                                    unavailable: session.measure != nil ? nil : session.measureUnavailableReason, shortcut: "I") { session.startMeasure() }
                         // A view, not a step: "on" in ink like Overhangs once it just cuts; orange
@@ -762,7 +765,8 @@ struct ToolLabel: View {
                 .foregroundStyle(dimmed ? dimmedInk : active ? Theme.ink : Theme.inkSecondary)
                 .lineLimit(1)
         }
-        .frame(minWidth: 54, minHeight: 44)
+        // Just narrow enough that every tool is in view on a 12.9" iPad in landscape.
+        .frame(minWidth: 52, minHeight: 44)
         .padding(.horizontal, 2)
         .background(
             RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)

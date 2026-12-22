@@ -44,14 +44,16 @@ struct SelectionInspector: View {
             }
             Hint("Start with Sketch in the toolbar, draw a profile on the bed, then Extrude it.", symbol: "pencil.and.outline")
         } else if let a = session.printAnalysis {
+            let open = session.openOverhangArea(a), carried = session.showsCarriedOverhangs
             VStack(spacing: 0) {
                 CheckRow(state: a.fitsOnBed ? .ok : .bad, title: "Fits the bed",
                          detail: a.fitsOnBed ? (a.fitsOnlyRotated ? "Rotate 90° in the slicer" : "\(fmt(a.size.x)) × \(fmt(a.size.y)) × \(fmt(a.size.z)) mm")
                                              : "\(fmt(a.size.x)) × \(fmt(a.size.y)) × \(fmt(a.size.z)) mm is too big")
                 Theme.hairline.frame(height: 1)
-                CheckRow(state: a.overhangCount == 0 ? .ok : .warn, title: a.overhangCount == 0 ? "No overhangs" : "Overhangs",
-                         detail: a.overhangCount == 0 ? "Prints without supports" : "\(fmt(a.overhangArea)) mm² past \(Int(session.overhangAngle))°",
-                         action: a.overhangCount == 0 ? nil : ("Show", { session.showOverhangs = true }))
+                CheckRow(state: open == 0 ? .ok : .warn, title: open == 0 && !carried ? "No overhangs" : "Overhangs",
+                         detail: open > 0 ? "\(fmt(open)) mm² past \(Int(session.overhangAngle))°"
+                             : carried ? "Carried by Supports" : "Prints without supports",
+                         action: open == 0 ? nil : ("Show", { session.showOverhangs = true }))
                 Theme.hairline.frame(height: 1)
                 CheckRow(state: a.isWatertight ? .ok : .bad, title: a.isWatertight ? "Watertight" : "Not watertight",
                          detail: a.watertightIssue ?? "Safe to slice")
@@ -66,11 +68,22 @@ struct SelectionInspector: View {
             .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.raised))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline))
 
+            // Where an overhang turns up is where fins are wanted.
+            if open > 0 {
+                PanelSection("Next") {
+                    if let step = session.lastSupportsStep {
+                        ActionRow(symbol: Supports.toolSymbol, title: "Edit \(step.name)") { session.beginEdit(step.id) }
+                    } else {
+                        ActionRow(symbol: Supports.toolSymbol, title: "Add supports") { session.startSupportsFromCheck() }
+                    }
+                }
+            }
+
             PanelSection("Material") {
                 Grid(alignment: .leading, horizontalSpacing: Theme.Space.l, verticalSpacing: Theme.Space.s) {
                     row("Volume", "\(fmt(a.volume / 1000)) cm³")
                     row("PLA, solid", "\(fmt(a.grams(.pla))) g")
-                    row("Bodies", "\(session.model.bodies.count)")
+                    row("Bodies", "\(session.model.bodies.count { !$0.isSupport })")
                 }
             }
         }
@@ -107,7 +120,7 @@ struct SelectionInspector: View {
             }
         case .body(let b):
             if let body = session.model.body(b) {
-                MeasureRow(symbol: "cube", title: body.name, detail: body.shape.bounds.map { b in
+                MeasureRow(symbol: body.isSupport ? Supports.toolSymbol : "cube", title: body.name, detail: body.shape.bounds.map { b in
                     let d = b.max - b.min
                     return "\(fmt(d.x)) × \(fmt(d.y)) × \(fmt(d.z)) mm"
                 } ?? "")
@@ -161,18 +174,12 @@ struct SelectionInspector: View {
     @ViewBuilder private var actions: some View {
         PanelSection("Next") {
             VStack(spacing: Theme.Space.s) {
-                if !session.selectedEdges.isEmpty {
-                    ActionRow(symbol: "rectangle.roundedtop", title: "Fillet edges") { session.startEdgeFeature(fillet: true) }
-                    ActionRow(symbol: "skew", title: "Chamfer edges") { session.startEdgeFeature(fillet: false) }
-                }
-                if let (b, f) = session.selectedFaces.first, session.model.body(b)?.shape.facePlane(f) != nil {
-                    ActionRow(symbol: "pencil.and.outline", title: "Sketch on this face") { session.startSketch() }
-                    ActionRow(symbol: "smallcircle.filled.circle", title: "Drill holes in this face") { session.startHole() }
-                    ActionRow(symbol: "arrow.down.to.line", title: "Lay flat on the bed") { session.startLayFlat() }
-                }
-                if !session.selectedFaces.isEmpty {
-                    ActionRow(symbol: "arrow.up.and.down.square", title: "Press Pull these faces") { session.startPressPullFaces() }
-                    ActionRow(symbol: "cube.transparent", title: "Shell, removing these faces") { session.startShell() }
+                if let step = session.selectedSupportsStep {
+                    // Fins change through their step, which makes them anew: a fillet or a hole in
+                    // one wouldn't last.
+                    ActionRow(symbol: Supports.toolSymbol, title: "Edit \(step.name)") { session.beginEdit(step.id) }
+                } else {
+                    partActions
                 }
             }
             Button("Clear selection") { session.selection = [] }
@@ -181,13 +188,46 @@ struct SelectionInspector: View {
         }
     }
 
+    /// What can be done with the picked edges and faces of a part.
+    @ViewBuilder private var partActions: some View {
+        if !session.selectedEdges.isEmpty {
+            ActionRow(symbol: "rectangle.roundedtop", title: "Fillet edges") { session.startEdgeFeature(fillet: true) }
+            ActionRow(symbol: "skew", title: "Chamfer edges") { session.startEdgeFeature(fillet: false) }
+        }
+        if let (b, f) = session.selectedFaces.first, session.model.body(b)?.shape.facePlane(f) != nil {
+            ActionRow(symbol: "pencil.and.outline", title: "Sketch on this face") { session.startSketch() }
+            ActionRow(symbol: "smallcircle.filled.circle", title: "Drill holes in this face") { session.startHole() }
+            ActionRow(symbol: "arrow.down.to.line", title: "Lay flat on the bed") { session.startLayFlat() }
+        }
+        if !session.overhangingSelection.isEmpty {
+            ActionRow(symbol: Supports.toolSymbol, title: "Add supports") { session.startSupports() }
+        }
+        if !session.selectedFaces.isEmpty {
+            ActionRow(symbol: "arrow.up.and.down.square", title: "Press Pull these faces") { session.startPressPullFaces() }
+            ActionRow(symbol: "cube.transparent", title: "Shell, removing these faces") { session.startShell() }
+        }
+    }
+
     private func fmt(_ v: Double) -> String { ExprField.format((v * 100).rounded() / 100) }
 }
 
 extension DesignSession {
+    /// The bodies the print check is about, with their meshes: all visible ones, fins included.
+    private var checkedBodies: [(body: EvaluatedBody, mesh: Mesh)] {
+        model.bodies.filter { !hiddenBodies.contains($0.ref) }.compactMap { body in model.meshes[body.ref].map { (body, $0) } }
+    }
+
+    /// The overhangs in `analysis` that nothing holds up, in mm². What leans out on the fins
+    /// themselves is meant to, so it never counts.
+    func openOverhangArea(_ analysis: PrintAnalysis) -> Double {
+        let checked = checkedBodies
+        guard checked.contains(where: \.body.isSupport) else { return analysis.overhangArea }
+        return analysis.overhangFaces(of: checked.map(\.mesh)).filter { !checked[$0.mesh].body.isSupport }.reduce(0) { $0 + $1.area }
+    }
+
     /// Print analysis of all visible bodies.
     var printAnalysis: PrintAnalysis? {
-        let meshes = model.bodies.filter { !hiddenBodies.contains($0.ref) }.compactMap { model.meshes[$0.ref] }
+        let meshes = checkedBodies.map(\.mesh)
         guard !meshes.isEmpty else { return nil }
         return PrintAnalysis.analyze(meshes: meshes, preset: document.printerPreset, overhangAngleDegrees: overhangAngle)
     }

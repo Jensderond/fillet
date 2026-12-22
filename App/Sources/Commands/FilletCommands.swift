@@ -63,7 +63,7 @@ struct FilletCommands: Commands {
             // ⇧⌘S is File > Duplicate in document apps, so New Sketch is ⇧⌘K (sKetch).
             Button("New Sketch") { session?.startSketch() }
                 .keyboardShortcut("k", modifiers: [.command, .shift])
-            // Bare letters for the common tools, as in Fusion: E, Q, F, H, I, and R, C, O… in the Sketch menu.
+            // Bare letters for the common tools, as in Fusion: E, Q, F, H, U, I, and R, C, O… in the Sketch menu.
             Button("Extrude") { session?.startIfAvailable(.extrude) { session?.startExtrude() } }
                 .keyboardShortcut(bare("e"))
             Button("Revolve") { session?.startIfAvailable(.revolve) { session?.startRevolve() } }
@@ -86,6 +86,9 @@ struct FilletCommands: Commands {
             Button("Lay Flat on Face") { session?.startIfAvailable(.layFlat) { session?.startLayFlat() } }
             Button(session?.showOverhangs == true ? "Hide Overhangs" : "Show Overhangs") { session?.showOverhangs.toggle() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
+            // U for under: S is Slot in a sketch.
+            Button("Supports") { session?.startIfAvailable(.supports) { session?.startSupports() } }
+                .keyboardShortcut(bare("u"))
             Button("Measure") { session?.startMeasure() }
                 .keyboardShortcut(bare("i"))
             Divider()
