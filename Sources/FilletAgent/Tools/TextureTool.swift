@@ -22,12 +22,12 @@ extension FilletTools {
                 "faces": Self.textureFaces,
                 "pattern": Self.string("Texture pattern", enum: patternIDs),
                 "values": Self.textureValuesSchema,
-                "name": Self.name,
+                "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures,
             ], required: ["body", "pattern"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
-            let r = try await Resolver.load(ws, args)
+            let r = try await resolver(ws, args)
             let b = try r.body(try a.string("body"))
             let pattern = TexturePatternID(try a.string("pattern"))
             guard let displayName = Self.patternName(pattern) else {

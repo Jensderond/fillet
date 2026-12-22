@@ -25,7 +25,7 @@ extension FilletTools {
                 "face": ["description": "Flat face index or filter, e.g. {\"type\": \"plane\", \"extreme\": \"+z\"}",
                          "anyOf": [["type": "integer"], Self.filter]],
                 "points": ["type": "array", "items": Self.vec3("[x, y, z] on the face"),
-                           "description": "Hole centres as world points on the face"],
+                           "description": "Hole centres as world points on the face (plain numbers; `centers` takes expressions)"],
                 "centers": ["type": "array", "items": ["type": "array", "items": ["type": ["number", "string"]], "minItems": 2, "maxItems": 2],
                             "description": "Hole centres in face coordinates [u, v] (numbers or expressions)"],
                 "diameter": Self.expr("Hole diameter (default 5)"),
@@ -38,12 +38,12 @@ extension FilletTools {
                 "counterbore_depth": Self.expr("Counterbore depth (default 3)"),
                 "countersink_diameter": Self.expr("Countersink diameter at the face (default 10)"),
                 "countersink_angle": Self.expr("Countersink included angle in degrees (default 90)"),
-                "name": Self.name,
+                "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures,
             ], required: ["body", "face"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
-            let r = try await Resolver.load(ws, args)
+            let r = try await resolver(ws, args)
             let (_, _, ref, plane) = try r.flatFace(["body": .string(try a.string("body")), "face": a["face"] ?? .null], key: "face")
             var centers = try (a["centers"]?.array ?? []).map { try Args.point2($0, "centers") }
             for (n, v) in (a["points"]?.array ?? []).enumerated() {
@@ -81,17 +81,16 @@ extension FilletTools {
                 countersinkDiameter: try a.expr("countersink_diameter", default: d.countersinkDiameter),
                 countersinkAngle: try a.expr("countersink_angle", default: d.countersinkAngle), anchor: .world)
             hole.preset = preset
-            let feature = Feature(name: Change.uniqueName(a.optionalString("name"), base: "Hole", in: ws.document), .hole(hole))
+            let step = try StepPlacement(a, base: "Hole", .hole(hole), in: ws.document)
             var addedClearance = false
-            let (model, warnings) = try await Change.apply(ws, action: "New \(feature.name)", newFeature: feature.id) { doc in
+            let (model, warnings, effect) = try await step.apply(ws) { doc in
                 if preset?.fit.usesClearance == true { addedClearance = doc.addClearanceParameterIfMissing() }
-                _ = doc.addFeature(feature)
             }
             var extra: [String: JSONValue] = [:]
             if let title = hole.presetTitle { extra["preset"] = .string(title) }
             if addedClearance { extra["added_parameter"] = .string("\(HolePreset.clearanceParameter) = \(HolePreset.defaultClearance.source)") }
             let world = (try? hole.worldCenters(on: plane, using: model.parameters.evaluator)) ?? []
-            return Report.added(ws, model, warnings: warnings, feature: feature.id, extra: extra.merging([
+            return Report.added(ws, model, warnings: warnings, feature: step.feature.id, effect: effect, replaced: step.replaces, extra: extra.merging([
                 "face_plane": Describe.plane(plane), "hole_centers": .array(world.map { .vec($0, 3) }),
             ]) { a, _ in a })
         }

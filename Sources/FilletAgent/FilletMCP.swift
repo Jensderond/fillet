@@ -34,6 +34,11 @@ public enum FilletMCP {
         Connected to: \(host.hostDescription). In the app, the user watches every change land in their window, \
         and each tool call that changes the design is one step they can undo.
 
+        GUIDES: get_skill returns short guides with working examples: modeling (planes, picking faces and edges), \
+        organic-shapes, fits-and-fasteners, printing and fixing-failures. Read the ones that fit the part before you start. \
+        If you can run commands on the user's Mac, get_skill "start" shows how to build with scripts instead, which \
+        takes far fewer calls.
+
         NAME THE DESIGN: as soon as you know what you're making, call rename_design with a short name ("iPad stand", \
         "Cable clip"), or pass `name` to new_design. Otherwise the user finds your work as “Untitled 19”. Rename it \
         when the part turns into something else.
@@ -42,7 +47,8 @@ public enum FilletMCP {
         (the default bed is 180×180 mm). Model parts standing on the bed (z ≥ 0). Front view looks along +Y.
 
         HOW A DESIGN WORKS: a timeline of steps (features). Bodies are solids; a body is named after the step that \
-        created it ("Frog body") — use that name wherever a tool takes a body. Join/cut/intersect change existing \
+        created it ("Frog body") — use that name wherever a tool takes a body. A name is used once: to change a step, call \
+        its tool again with that name and replace: true. Join/cut/intersect change existing \
         bodies in place. Every value can be a number or an expression using parameters ("width/2 + 3").
 
         SKETCH PLANES (u, v are sketch coordinates):
@@ -117,7 +123,7 @@ struct FilletTools {
 
     var all: [MCPTool] {
         [getDesign, getFeature, listFaces, listEdges, measure, checkPrint, renderView, setView,
-         newDesign, renameDesign, listDesigns, selectDesign]
+         newDesign, renameDesign, listDesigns, selectDesign, getSkill]
             + historyTools + modelingTools
     }
 
@@ -158,7 +164,7 @@ struct FilletTools {
     static let allowFailures = boolean("Apply even if other steps start failing (default false: such a change is refused)")
     static let filter: JSONValue = [
         "type": "object",
-        "description": "Geometric filter: type, normal/parallel_to [x,y,z], near [x,y,z], within {min,max}, extreme \"+z\"…, radius, min_length/min_area, max_length/max_area, limit, created_by \"step name\" (only what that step made, e.g. the seam of a join). Edges also: chain_of N (edge N's tangent chain: the whole rounded outline from one of its edges), loop_of_face N with loop 0 (the face's outer boundary; 1… its holes), tangent_chain true (grow what the filter found into chains)",
+        "description": "Geometric filter: type, normal/parallel_to [x,y,z], near [x,y,z] (nearest middle first), within {min,max}, extreme \"+z\"…, radius, min_length/min_area, max_length/max_area, limit, created_by \"step name\" (only what that step made, e.g. the seam of a join). Edges also: chain_of N (edge N's tangent chain: the whole rounded outline from one of its edges), loop_of_face N with loop 0 (the face's outer boundary; 1… its holes), tangent_chain true (grow what the filter found into chains)",
     ]
     static let selection: JSONValue = [
         "description": "Indices (from list_faces/list_edges), \"all\", or a filter object",
@@ -195,13 +201,13 @@ struct FilletTools {
         MCPTool(
             name: "get_feature", title: "Read step",
             description: "Full definition of one step as JSON (the format edit_feature patches). Sketches also list their shapes, plane axes and closed regions.",
-            inputSchema: Self.object(["feature": Self.string("Step name or id")], required: ["feature"]),
+            inputSchema: Self.object(["feature": Self.string("Step name or id (`name` works too)")], required: ["feature"]),
             readOnly: true
         ) { args in
             let ws = try host.requireCurrent()
             let model = await ws.evaluated()
             let r = Resolver(document: ws.document, model: model)
-            let f = try r.feature(try Args(args).string("feature"))
+            let f = try r.feature(try Args(args).step())
             return .json(try Report.feature(f, r))
         }
     }
@@ -255,7 +261,7 @@ struct FilletTools {
     private var checkPrint: MCPTool {
         MCPTool(
             name: "check_print", title: "Check printability",
-            description: "Print check for the visible bodies (or just `bodies`) on the selected printer: fits on the bed, size, overhang area beyond the angle, watertightness (open and non-manifold edge counts), estimated PLA grams.",
+            description: "Print check for the visible bodies (or just `bodies`) on the selected printer: fits on the bed, size, overhang area beyond the angle and the faces it is on (largest first: where, and how steep), watertightness (open and non-manifold edge counts), PLA grams if printed solid.",
             inputSchema: Self.object(["overhang_angle": Self.number("Overhang threshold in degrees from vertical (default 45)"),
                                       "bodies": Self.outputBodies]),
             readOnly: true
@@ -264,19 +270,30 @@ struct FilletTools {
             let model = await ws.evaluated()
             let r = Resolver(document: ws.document, model: model)
             let bodies = try Self.outputBodies(Args(args), ws, model)
-            let meshes = bodies.compactMap { model.meshes[$0.ref] }
+            let meshes = bodies.map { model.meshes[$0.ref] ?? .empty }
             let preset = ws.document.printerPreset
-            let p = PrintAnalysis.analyze(meshes: meshes, preset: preset,
-                                          overhangAngleDegrees: Args(args).double("overhang_angle") ?? 45)
-            return .json([
+            let angle = Args(args).double("overhang_angle") ?? 45
+            let p = PrintAnalysis.analyze(meshes: meshes, preset: preset, overhangAngleDegrees: angle)
+            let overhangs = p.overhangFaces(of: meshes)
+            var out: [String: JSONValue] = [
                 "printer": .string(preset.name), "bed": .vec(preset.bedSize, 0),
                 "size": .vec(p.size, 2), "fits_on_bed": .bool(p.fitsOnBed), "fits_only_rotated": .bool(p.fitsOnlyRotated),
                 "lowest_z": p.boundsMin.map { .rounded($0.z, 3) } ?? .null,
                 "overhang_area_mm2": .rounded(p.overhangArea, 1), "watertight": .bool(p.isWatertight),
                 "open_edges": .number(Double(p.boundaryEdgeCount)), "non_manifold_edges": .number(Double(p.nonManifoldEdgeCount)),
                 "volume_mm3": .rounded(p.volume, 1), "pla_grams": .rounded(p.grams(.pla), 1),
+                "pla_grams_note": "if printed solid; with infill a slicer says less",
                 "bodies": .array(bodies.map { .string(r.bodyLabel($0)) }),
-            ])
+            ]
+            if !overhangs.isEmpty {
+                out["overhang_angle"] = .rounded(angle, 1)
+                out["overhangs"] = .array(overhangs.prefix(10).map { o in
+                    ["body": .string(r.bodyLabel(bodies[o.mesh])), "face": .number(Double(o.face)), "area_mm2": .rounded(o.area, 1),
+                     "angle": .rounded(o.angle, 1), "center": .vec(o.center, 1)]
+                })
+                if overhangs.count > 10 { out["overhangs_note"] = .string("the 10 largest of \(overhangs.count) faces") }
+            }
+            return .json(.object(out))
         }
     }
 
@@ -540,7 +557,7 @@ struct FilletTools {
         ) { args in
             let ws = try host.requireCurrent()
             let name = try Self.designName(try Args(args).string("name"))
-            let (model, _) = try await Change.apply(ws, action: "Rename Design") { $0.name = name }
+            let (model, _, _) = try await Change.apply(ws, action: "Rename Design") { $0.name = name }
             let file = await ws.nameFile(name)
             return .json(["design": .string(ws.title), "file": .string(file.description), "summary": Report.brief(ws, model)])
         }

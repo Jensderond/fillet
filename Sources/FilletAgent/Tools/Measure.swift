@@ -18,7 +18,7 @@ extension FilletTools {
                 Measures like the app's Measure tool. Without arguments: volume, area, bounds and validity of every body. \
                 With `body`: that body, or one of its faces (`face`) or edges (`edge`): area, length, radius of circular \
                 edges and cylindrical/spherical faces. With a second thing (`to` body and/or `to_face`/`to_edge`, which \
-                default to the first body): the minimum distance (0 = touching), the closest points, dx/dy/dz between them, \
+                default to the first body): the minimum distance (0 = touching or overlapping), the closest points, dx/dy/dz between them, \
                 and the angle in degrees between flat faces (between their outward normals, 0–180) or straight edges (0–90).
                 """,
             inputSchema: Self.object([

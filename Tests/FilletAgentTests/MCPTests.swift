@@ -275,8 +275,8 @@ struct ModelingToolTests {
         #expect(missing.isError && missing.text.contains("“Block”"))
         let noEdge = try await c.call("fillet", ["body": "Block", "edges": [99], "radius": 1])
         #expect(noEdge.isError && noEdge.text.contains("12 edges"))
-        let sameName = try await c.ok("primitive", ["kind": "box", "dimensions": [5, 5, 5], "at": [20, 0, 0], "name": "Block"])
-        #expect(sameName["step"]?["name"] == "Block 2")
+        let sameName = try await c.call("primitive", ["kind": "box", "dimensions": [5, 5, 5], "at": [20, 0, 0], "name": "block"])
+        #expect(sameName.isError && sameName.text.contains("already exists") && sameName.text.contains("replace: true"))
         let faces = try await c.ok("list_faces", ["body": "Block", "filter": ["normal": [0, 0, 1]]])
         #expect(faces["matching"]?.number == 1)
     }

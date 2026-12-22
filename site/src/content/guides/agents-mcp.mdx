@@ -3,15 +3,31 @@ title: "Design with AI agents"
 short: "AI agents"
 group: "Discover More"
 order: 1
-blurb: "Let Claude Code or another MCP client build while you watch."
-lede: "Allow agent connections, paste one command, then ask Claude for a part. You watch it build in your open design, one step at a time, and you can undo any step you don't want."
-summary: "Agents such as Claude Code or any other MCP client can build in the open design while you watch. Every step lands on the timeline and undoes like your own. Turn it on with the ✦ toolbar button or Design > Allow Agent Connections. The popover has an Allow agent connections switch (a checkbox on the Mac), a status line ('Waiting for agents at …' or '<agent> connected'), Copy command for Claude Code (on iPad it includes a bearer token; run it on a Mac on the same network) and Copy Claude Desktop config. While an agent works, a pill over the viewport names it and the step it's on. What agents can do: sketch, extrude, revolve, loft, primitives, fillet/chamfer, shell, holes with presets, booleans, move/scale/mirror, pattern, parameters, colours and visibility, print check, export, render_view to look at their work, and set_view to turn your view. Steps that fail are refused with the kernel's reason, and agents never undo your own changes unless they name them. Scale and Loft steps come only from agents and are editable in the inspector. Ports: 7878, falling back to 7879-7888. On the Mac it listens on 127.0.0.1 only; on iPad it listens on the network and needs the token, and fillet-mcp --connect finds an iPad over Bonjour. Headless on the Mac: the fillet-mcp helper inside the app saves to a file after every step. Privacy: everything stays local."
+blurb: "Let Claude Code or another AI agent design parts, in a file or while you watch."
+lede: "Paste one command into Terminal, then ask Claude for a part. It builds in a file, or in your open design while you watch, one step at a time, and you can undo any step you don't want."
+summary: "On the Mac, `fillet setup` (the command inside the app, copied from the Agents popover) puts the fillet command on the PATH and installs a skill, so Claude Code and other agents with a terminal can design in Fillet without an MCP server: in a .fillet file with the app closed, or with --live in the open design. fillet run runs a JavaScript file, fillet call one tool, fillet repl a session, fillet tools and fillet skills explain themselves. Agents such as Claude Code or any other MCP client can also build in the open design while you watch. Every step lands on the timeline and undoes like your own. Turn it on with the ✦ toolbar button or Design > Allow Agent Connections. The popover has an Allow agent connections switch (a checkbox on the Mac), a status line ('Waiting for agents at …' or '<agent> connected'), Copy command for Claude Code (on iPad it includes a bearer token; run it on a Mac on the same network) and Copy Claude Desktop config. While an agent works, a pill over the viewport names it and the step it's on. What agents can do: sketch, extrude, revolve, loft, primitives, fillet/chamfer, shell, holes with presets, booleans, move/scale/mirror, pattern, parameters, colours and visibility, print check, export, render_view to look at their work, and set_view to turn your view. Steps that fail are refused with the kernel's reason, and agents never undo your own changes unless they name them. Scale and Loft steps come only from agents and are editable in the inspector. Ports: 7878, falling back to 7879-7888. On the Mac it listens on 127.0.0.1 only; on iPad it listens on the network and needs the token, and fillet-mcp --connect finds an iPad over Bonjour. Headless on the Mac: the fillet-mcp helper inside the app saves to a file after every step. Privacy: everything stays local."
 related: ["timeline","parameters","files-and-icloud","keyboard-shortcuts"]
 ---
 
+## Set up your agents on a Mac
+
+Claude Code and other agents that work in a terminal use Fillet's own command, `fillet`. You set it up once, and there's nothing to add to the agent.
+
+1. Click <Ui icon="agents-mcp">Agents</Ui>, the sparkle in the toolbar, then **Copy setup command**. **Design › Copy Agent Setup Command** does the same.
+2. Paste it into Terminal and press Return.
+3. Start a new Claude Code session, in any folder, and ask for a part:
+
+```text
+> Design a wall bracket with two M4 screw holes and save it on my desktop.
+```
+
+Claude writes a short script, builds the part with it and looks at pictures of the result. You get a `.fillet` file that opens in Fillet with every step on the timeline. Fillet doesn't have to be open for this.
+
+To watch it being built, turn on agent connections as below and add "in the open Fillet window" to your request.
+
 ## Turn on agent connections
 
-Fillet speaks [MCP](https://modelcontextprotocol.io), the protocol AI agents use to work in other apps. It stays off until you turn it on.
+Agents only reach your open designs when you let them. This stays off until you turn it on.
 
 <Platforms>
   <Platform name="iPad">
@@ -26,9 +42,9 @@ Fillet speaks [MCP](https://modelcontextprotocol.io), the protocol AI agents use
 
 <Figure video="/screens/agents-mcp/turn-on.mp4" poster="/screens/agents-mcp/turn-on-poster.jpg" loop width={1432} height={1110} phoneSrc="/screens/agents-mcp/turn-on-phone.mp4" phonePoster="/screens/agents-mcp/turn-on-phone-poster.jpg" phoneWidth={866} phoneHeight={718} alt="The top right of the iPad editor. A tap on the sparkle button opens the Agents popover with Allow agent connections off. A tap on the switch turns it green, and the popover adds Waiting for agents at an address, the Connect Claude Code command and Copy command." caption="The green line says where agents connect, and Fillet remembers the setting for next time. On the Mac, the switch is a checkbox." />
 
-## Connect Claude Code
+## Connect Claude Code over MCP
 
-The popover writes the one command Claude Code needs. You only do this once.
+Needed for an iPad. On a Mac you can skip this if you ran the setup command. [MCP](https://modelcontextprotocol.io) is the protocol AI agents use to work in other apps, and the popover writes the one command Claude Code needs. You only do this once.
 
 <Platforms>
   <Platform name="iPad">
@@ -36,7 +52,7 @@ The popover writes the one command Claude Code needs. You only do this once.
     2. On a Mac on the same Wi-Fi, paste it into Terminal and press Return. Universal Clipboard or AirDrop gets it there.
   </Platform>
   <Platform name="Mac">
-    1. Click **Copy command**, or choose **Design › Copy Agent Setup Command**.
+    1. Click **Copy command**.
     2. Paste it into Terminal and press Return.
   </Platform>
 </Platforms>
@@ -116,7 +132,7 @@ To change an agent's step, tap it on the [timeline](/guides/timeline/). To remov
   <QA q="What can an agent do?">Almost everything you can: sketch, extrude, revolve, fillet, chamfer, shell, [holes](/guides/holes/) with the same screw presets, combine, move, mirror, pattern, parameters, colours, print check and export. It looks at a picture of its work, and can turn your view to show you. A step that fails, such as a fillet too big for its edge, never lands in your design: the agent gets the reason and tries again.</QA>
   <QA q="What are Scale and Loft steps?">Steps only an agent can make. Tap one on the timeline to change it in the inspector, like any other step.</QA>
   <QA q="Can an agent build with Fillet closed?">
-    On the Mac, yes. Add the helper inside the app with a file name:
+    On the Mac, yes. That's what an agent does after [setup](#set-up-your-agents-on-a-mac), unless you ask it to work in the open window. For an agent that only speaks MCP, add the helper inside the app with a file name:
 
     ```sh
     claude mcp add fillet-headless -- \
@@ -126,6 +142,10 @@ To change an agent's step, tap it on the [timeline](/guides/timeline/). To remov
 
     It makes the file if needed and saves after every step. Open it in Fillet when the agent is done.
   </QA>
+  <QA q="Can I use the command myself?">
+    Yes. `fillet repl part.fillet` lets you type steps and see what they do, and `fillet run part.js -o part.fillet` builds a part from a script. `fillet help` lists the rest.
+  </QA>
+  <QA q="I moved Fillet to another folder.">Run the setup command again. App updates don't need that.</QA>
   <QA q="Does my design leave my device?">Not through Fillet. A Mac only accepts programs on that Mac, and an iPad only devices with the token. The agent itself may send what it reads to its own service.</QA>
   <QA q="The popover says “Can't listen”.">Another app holds the ports. Fillet tries 7878, then 7879 to 7888. Quit the other app, then turn **Allow agent connections** off and on again.</QA>
   <QA q="The agent can't reach my iPad.">Keep Fillet open on the iPad with the design showing, put the Mac on the same Wi-Fi, and copy the command again.</QA>

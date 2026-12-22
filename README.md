@@ -41,7 +41,7 @@ To run on an iPad, put your team in `App/Local.xcconfig` (gitignored): `DEVELOPM
 A team picked under *Signing & Capabilities* is lost on the next `xcodegen generate`; this one isn't.
 
 `scripts/release.sh 0.2.0` builds the Mac release: `build/release/Fillet-0.2.0.dmg`, with the
-`fillet-mcp` helper inside the app (set the version in `App/project.yml` first). It signs with the
+`fillet` command inside the app (set the version in `App/project.yml` first). It signs with the
 keychain's "Developer ID Application" identity (`$FILLET_SIGN_IDENTITY` overrides it), notarizes
 and staples the app and the DMG with the `notarytool` keychain profile `$FILLET_NOTARY_PROFILE`
 (default `fillet`), and checks both with Gatekeeper. Store the profile once with
@@ -83,22 +83,67 @@ out of the in-app notes. `FILLET_UPDATE_AS_VERSION=0.3.0` makes a build act as t
 | `Sources/FilletCore` | Document model, expressions & parameters, sketch shapes & tools, persistent references, recompute engine, print analysis, 3MF/STL export |
 | `Sources/FilletViewport` | Metal renderer, camera, picking, touch/Pencil/mouse input |
 | `Sources/FilletAgent` | MCP server for AI agents: modelling tools, HTTP + stdio transports, headless workspace |
-| `Sources/fillet-mcp` | The headless MCP command (stdio), and a bridge to the running app |
+| `Sources/FilletScript` | JavaScript that calls the agent tools (`fillet run`, the REPL, `run_script`) |
+| `Sources/fillet-cli` | The `fillet` command: scripts, REPL, single tools, skills, setup, and the MCP server over stdio |
 | `App/` | The SwiftUI app (XcodeGen `project.yml`); `App/Updater` is the Mac updater's XPC service |
 | `docs/design.md` | Design and architecture |
 | `docs/icon/` | App icon sources (`build.sh` regenerates everything) |
 
+## Command line
+
+`fillet` designs without a window: people and AI agents write a short script, and Fillet's own
+engine builds it into a `.fillet` file that opens in the app with every step editable. It's inside
+the Mac app; set it up once:
+
+```sh
+/Applications/Fillet.app/Contents/Helpers/fillet setup
+```
+
+This links `fillet` into a folder on your PATH and installs a skill for Claude Code
+(`~/.claude/skills`) and, where it's used, `~/.agents/skills`. After that an agent in any folder can
+design in Fillet; there is no MCP server to add. Both point into the app, so updates need no new setup.
+
+```js
+// part.js
+fillet.primitive({ name: "Base", kind: "box", dimensions: { width: 40, depth: 40, height: 6 }, at: [0, 0, 0] });
+fillet.fillet({ name: "Corners", body: "Base", radius: 5, edges: { type: "line", parallel_to: [0, 0, 1] } });
+for (const x of [-12, 12])
+  fillet.hole({ body: "Base", preset: "m3-clearance", through_all: true, face: { extreme: "+z" }, points: [[x, 0, 6]] });
+print(fillet.check_print());
+fillet.render_view({ path: "part.png" });
+fillet.export({ format: "3mf", path: "part.3mf" });
+```
+
+| Command | |
+| --- | --- |
+| `fillet run part.js -o part.fillet` | Build a new design; `-f` changes an existing one, `--live` works in the open window |
+| `fillet call check_print -f part.fillet` | One tool, its answer as JSON |
+| `fillet repl part.fillet` | JavaScript a line at a time; each step prints what it did, and variables stay |
+| `fillet tools [name]` | The tools and their arguments (the same ones as over MCP) |
+| `fillet skills [name]` | Guides for agents: scripting, picking edges, organic shapes, fits, printing, failures |
+
+A tool that refuses a step throws, with the kernel's reason, so scripts can try another size. When a
+script fails, you get its line and nothing is saved. The REPL saves after every step; piped in, it stops at
+the first error. `--load helpers.js` brings your own functions to both. A step's name is used once:
+`replace: true` changes the step that has it in place. A step that changes nothing, such as a cut that
+misses, is made with a warning. `--live` needs *Design ▸ Allow Agent
+Connections*; each step then undoes like your own. Commands that change the same file wait for each
+other. From a checkout, `swift build -c release --product fillet` builds `.build/release/fillet`.
+
+The guides are the Markdown files in `Sources/FilletAgent/Skills`. The tests run every ` ```js `
+example in them, so they can't fall behind the tools.
+
 ## Agents (MCP)
 
-AI agents can design in Fillet through its [MCP](https://modelcontextprotocol.io) server, while you
-watch: every step lands in the open window and undoes like your own. The tools cover the whole
+For agents that can't run commands, or to connect one to the app over HTTP: AI agents can design in
+Fillet through its [MCP](https://modelcontextprotocol.io) server, while you watch: every step lands in the open window and undoes like your own. The tools cover the whole
 modelling workflow (sketch, extrude, revolve, loft, primitives, fillet, booleans, move/scale/mirror,
 parameters, colours, print check, export) and `render_view` returns an image so the agent can look
 at its work (`presentation: true` for a product-shot look; `target` and `size` for a close-up,
 `projection: "orthographic"`, and a `section` cut that shows how parts fit inside). Agents can hide
 bodies like the eye in the browser (`set_body_visibility`), or give `check_print` and `export` a
 `bodies` list. A step that fails or breaks later steps
-is refused with the kernel's reason instead of being added, and so is one that leaves a body that
+is refused with the kernel's reason instead of being added (so is a name that's taken, unless `replace` says to change that step in place), and so is one that leaves a body that
 isn't a valid closed solid (a failed cut also says whether cutting the other way round works). A change that still works but makes a
 later fillet, chamfer, shell or lay-flat find its edges or faces somewhere else comes back with a
 warning naming that step; `edit_feature` with `edges` or `faces` points it at the right ones again,
@@ -115,6 +160,9 @@ Faces and edges are picked by index or by a filter that survives renumbering, su
 Edges can also be picked as `{"chain_of": 12}` (edge 12's tangent chain, like a tap in Fillet),
 `{"loop_of_face": 4}` (the face's outer boundary; `"loop": 1` for its first hole), or any filter
 with `"tangent_chain": true`.
+
+Agents get the guides here too (`get_skill`), and through the helper (Claude Desktop, headless) also
+`run_script`: a whole script in one call.
 
 **Live, in the app.** Turn on *Design ▸ Allow Agent Connections* (or the ✦ toolbar button, whose
 popover shows the setup for your copy). Then connect an agent:
@@ -151,6 +199,7 @@ claude mcp add fillet-headless -- /Applications/Fillet.app/Contents/Helpers/fill
 
 The helper isn't sandboxed, so it can open and save `.fillet` files anywhere. From a checkout,
 `swift build -c release --product fillet-mcp` builds the same command as `.build/release/fillet-mcp`.
+It is `fillet` under its old name: `fillet mcp` does the same.
 
 The tools live in `Sources/FilletAgent` (protocol, transports, tools, headless workspace);
 the app hosts them in `App/Sources/Agent`.

@@ -47,14 +47,7 @@ public struct MCPTool: Sendable {
         self.inputSchema = inputSchema; self.readOnly = readOnly; self.handler = handler
     }
 
-    var listing: JSONValue {
-        [
-            "name": .string(name), "title": .string(title), "description": .string(description),
-            "inputSchema": inputSchema,
-            "annotations": ["title": .string(title), "readOnlyHint": .bool(readOnly), "destructiveHint": false,
-                            "openWorldHint": false],
-        ]
-    }
+    var listing: JSONValue { ToolInfo(self).listing }
 }
 
 /// A Model Context Protocol server (JSON-RPC 2.0), independent of the transport: feed it
@@ -165,8 +158,7 @@ public final class MCPServer {
                 throw RPCError(code: -32602, message: "Unknown tool: \(name)")
             }
             let args = params["arguments"] ?? [:]
-            let result = await gate.run { await self.call(tool, args) }
-            return Self.encode(result)
+            return Self.encode(await gate.run { await self.call(tool, args) })
         case "resources/list":
             return ["resources": []]
         case "prompts/list":
@@ -174,6 +166,16 @@ public final class MCPServer {
         default:
             throw RPCError(code: -32601, message: "Method not found: \(method)")
         }
+    }
+
+    /// Adds a tool that needs the server itself (a script calls its other tools).
+    public func add(_ tool: MCPTool) { tools.append(tool) }
+
+    /// Runs a tool by name, or returns nil when there is none. `queued` waits for its turn like
+    /// any client's call; a tool that calls others while it runs already has the turn.
+    func call(tool name: String, _ args: JSONValue, queued: Bool) async -> ToolResult? {
+        guard let tool = tools.first(where: { $0.name == name }) else { return nil }
+        return queued ? await gate.run { await self.call(tool, args) } : await call(tool, args)
     }
 
     private func call(_ tool: MCPTool, _ args: JSONValue) async -> ToolResult {

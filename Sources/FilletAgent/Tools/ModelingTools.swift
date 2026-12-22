@@ -28,7 +28,7 @@ extension FilletTools {
             let name = try a.string("name")
             if let problem = Parameter.validationError(forName: name) { throw ToolError(problem) }
             let expression = try a.expr("expression")
-            let (model, warnings) = try await Change.apply(ws, action: "Set \(name)", allowFailures: a.bool("allow_failures", default: false)) { doc in
+            let (model, warnings, _) = try await Change.apply(ws, action: "Set \(name)", allowFailures: a.bool("allow_failures", default: false)) { doc in
                 if let i = doc.parameters.firstIndex(where: { $0.name == name }) {
                     doc.parameters[i].expression = expression
                     if let c = a.optionalString("comment") { doc.parameters[i].comment = c }
@@ -52,7 +52,7 @@ extension FilletTools {
             let ws = try host.requireCurrent()
             let name = try a.string("name")
             guard ws.document.parameters.contains(where: { $0.name == name }) else { throw ToolError("No parameter named \(name)") }
-            let (model, warnings) = try await Change.apply(ws, action: "Delete \(name)", allowFailures: a.bool("allow_failures", default: false)) {
+            let (model, warnings, _) = try await Change.apply(ws, action: "Delete \(name)", allowFailures: a.bool("allow_failures", default: false)) {
                 $0.parameters.removeAll { $0.name == name }
             }
             return .json(["deleted": .string(name), "design": Report.brief(ws, model, warnings: warnings)])
@@ -85,20 +85,20 @@ extension FilletTools {
             name: "create_sketch", title: "Sketch",
             description: "Creates a sketch of 2D shapes on a plane or flat face. Returns its closed regions (profiles) with index, area and an inside point, ready for extrude or revolve.",
             inputSchema: Self.object([
-                "name": Self.name, "plane": Self.plane,
+                "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures, "plane": Self.plane,
                 "offset": Self.expr("Offset of an origin plane along its normal (xz's normal is −Y)"),
                 "shapes": Self.shapesSchema,
             ], required: ["shapes"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
-            let r = try await Resolver.load(ws, args)
+            let r = try await resolver(ws, args)
             let plane = try r.plane(a["plane"], offset: try a.optionalExpr("offset"))
             let shapes = try ShapeInput.shapes(a["shapes"])
-            let feature = Feature(name: Change.uniqueName(a.optionalString("name"), base: "Sketch", in: ws.document),
-                                  .sketch(Sketch(plane: plane, shapes: shapes)))
-            let (model, warnings) = try await Change.apply(ws, action: "New \(feature.name)", newFeature: feature.id) { _ = $0.addFeature(feature) }
-            return Report.added(ws, model, warnings: warnings, feature: feature.id, extra: Self.sketchInfo(feature, model))
+            let step = try StepPlacement(a, base: "Sketch", .sketch(Sketch(plane: plane, shapes: shapes)), in: ws.document)
+            let followers = step.replaces ? try await followingRegions(of: step.feature, ws, was: r.model.sketches[step.feature.id]) : []
+            let (model, warnings, _) = try await step.apply(ws) { doc in for f in followers { try doc.updateFeature(f) } }
+            return Report.added(ws, model, warnings: warnings, feature: step.feature.id, replaced: step.replaces, extra: Self.sketchInfo(step.feature, model))
         }
     }
 
@@ -115,7 +115,7 @@ extension FilletTools {
             var (feature, sketch, _) = try r.sketch(try a.string("sketch"))
             sketch.shapes += try ShapeInput.shapes(a["shapes"])
             feature.kind = .sketch(sketch)
-            let (model, warnings) = try await Change.apply(ws, action: "Edit \(feature.name)", newFeature: feature.id,
+            let (model, warnings, _) = try await Change.apply(ws, action: "Edit \(feature.name)", newFeature: feature.id,
                                                allowFailures: a.bool("allow_failures", default: false)) { try $0.updateFeature(feature) }
             return Report.added(ws, model, warnings: warnings, feature: feature.id, extra: Self.sketchInfo(feature, model))
         }
@@ -149,12 +149,12 @@ extension FilletTools {
                 "back": Self.expr("Optional extra distance in the opposite direction"),
                 "symmetric": Self.boolean("Split the distance equally to both sides"),
                 "taper": Self.expr("Draft angle in degrees"),
-                "operation": Self.operation, "targets": Self.bodies, "name": Self.name,
+                "operation": Self.operation, "targets": Self.bodies, "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures,
             ], required: ["sketch", "distance"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
-            let r = try await Resolver.load(ws, args)
+            let r = try await resolver(ws, args)
             let (sk, _, eval) = try r.sketch(try a.string("sketch"))
             let regions = try r.regions(a["regions"], sketch: eval, name: sk.name)
             let targets = try a["targets"].map { try r.bodies($0, key: "targets").map(\.ref) } ?? []
@@ -173,12 +173,12 @@ extension FilletTools {
                 "sketch": Self.string("Sketch name"), "regions": Self.regions,
                 "axis": ["description": "\"x\" (sketch u axis), \"y\" (sketch v axis), or {\"line\": index or id of a line shape in the sketch}",
                          "anyOf": [["type": "string", "enum": ["x", "y"]], ["type": "object"]]],
-                "angle": Self.expr("Degrees (default 360)"), "operation": Self.operation, "targets": Self.bodies, "name": Self.name,
+                "angle": Self.expr("Degrees (default 360)"), "operation": Self.operation, "targets": Self.bodies, "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures,
             ], required: ["sketch", "axis"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
-            let r = try await Resolver.load(ws, args)
+            let r = try await resolver(ws, args)
             let (sk, sketch, eval) = try r.sketch(try a.string("sketch"))
             let regions = try r.regions(a["regions"], sketch: eval, name: sk.name)
             let axis: RevolveAxis
@@ -217,12 +217,12 @@ extension FilletTools {
                 "at": Self.vec3("Shortcut: place on the XY plane at [x, y, z] (z = height of the base / centre)"),
                 "plane": Self.plane, "offset": Self.expr("Origin-plane offset along its normal"),
                 "position": ["type": "array", "description": "[u, v] on the plane (default [0, 0])"],
-                "operation": Self.operation, "targets": Self.bodies, "name": Self.name,
+                "operation": Self.operation, "targets": Self.bodies, "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures,
             ], required: ["kind", "dimensions"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
-            let r = try await Resolver.load(ws, args)
+            let r = try await resolver(ws, args)
             guard let kind = PrimitiveKind(rawValue: try a.string("kind")) else {
                 throw ToolError("`kind` must be one of box, cylinder, sphere, cone, torus")
             }
@@ -287,12 +287,12 @@ extension FilletTools {
             inputSchema: Self.object([
                 "sections": ["type": "array", "minItems": 2, "items": ["type": "object"], "description": "Sections in order"],
                 "ruled": Self.boolean("Straight between sections (default false: one smooth surface)"),
-                "operation": Self.operation, "targets": Self.bodies, "name": Self.name,
+                "operation": Self.operation, "targets": Self.bodies, "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures,
             ], required: ["sections"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
-            let r = try await Resolver.load(ws, args)
+            let r = try await resolver(ws, args)
             guard let list = a["sections"]?.array, list.count >= 2 else { throw ToolError("`sections` needs at least two sections") }
             let sections = try list.enumerated().map { i, v -> Loft.Section in
                 let s = Args(v)
@@ -338,7 +338,7 @@ extension FilletTools {
         MCPTool(
             name: "fillet", title: "Fillet",
             description: "Rounds edges of a body. The radius must fit the faces next to the edges. When it fails, the error names the edges that can't be rounded and the largest radius the others take (finding out takes a few seconds on big bodies). To round the seam a join left, use edges {\"created_by\": \"<join step>\"}.",
-            inputSchema: Self.object(["body": Self.body, "edges": Self.selection, "radius": Self.expr("Fillet radius"), "name": Self.name],
+            inputSchema: Self.object(["body": Self.body, "edges": Self.selection, "radius": Self.expr("Fillet radius"), "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures],
                                      required: ["body", "edges", "radius"])
         ) { args in try await edgeFeature(args, fillet: true) }
     }
@@ -347,7 +347,7 @@ extension FilletTools {
         MCPTool(
             name: "chamfer", title: "Chamfer",
             description: "Bevels edges of a body. When it fails, the error names the edges that can't be bevelled and the largest distance the others take.",
-            inputSchema: Self.object(["body": Self.body, "edges": Self.selection, "distance": Self.expr("Chamfer distance"), "name": Self.name],
+            inputSchema: Self.object(["body": Self.body, "edges": Self.selection, "distance": Self.expr("Chamfer distance"), "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures],
                                      required: ["body", "edges", "distance"])
         ) { args in try await edgeFeature(args, fillet: false) }
     }
@@ -355,7 +355,7 @@ extension FilletTools {
     private func edgeFeature(_ args: JSONValue, fillet: Bool) async throws -> ToolResult {
         let a = Args(args)
         let ws = try host.requireCurrent()
-        let r = try await Resolver.load(ws, args)
+        let r = try await resolver(ws, args)
         let b = try r.body(try a.string("body"))
         let indices = try r.edges(of: b, a["edges"], key: "edges", forRounding: true)
         let refs = indices.compactMap { r.model.edgeRef(body: b.ref, edge: $0) }
@@ -380,12 +380,12 @@ extension FilletTools {
             name: "shell", title: "Shell",
             description: "Hollows a body to a wall thickness, opening the given faces (none = closed hollow).",
             inputSchema: Self.object(["body": Self.body, "remove_faces": Self.selection,
-                                      "thickness": Self.expr("Wall thickness (inward)"), "name": Self.name],
+                                      "thickness": Self.expr("Wall thickness (inward)"), "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures],
                                      required: ["body", "thickness"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
-            let r = try await Resolver.load(ws, args)
+            let r = try await resolver(ws, args)
             let b = try r.body(try a.string("body"))
             let faces = try a["remove_faces"].map { try r.faces(of: b, $0, key: "remove_faces") } ?? []
             let refs = faces.compactMap { r.model.faceRef(body: b.ref, face: $0) }
@@ -400,12 +400,12 @@ extension FilletTools {
             inputSchema: Self.object([
                 "target": Self.body, "tools": Self.bodies,
                 "operation": Self.string("Default join", enum: ["join", "cut", "intersect"]),
-                "keep_tools": Self.boolean("Keep the tool bodies (default false)"), "name": Self.name,
+                "keep_tools": Self.boolean("Keep the tool bodies (default false)"), "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures,
             ], required: ["target", "tools"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
-            let r = try await Resolver.load(ws, args)
+            let r = try await resolver(ws, args)
             let target = try r.body(try a.string("target"))
             let tools = try r.bodies(a["tools"], key: "tools").map(\.ref).filter { $0 != target.ref }
             guard !tools.isEmpty else { throw ToolError("`tools` must name bodies other than the target") }
@@ -448,12 +448,12 @@ extension FilletTools {
                     "description": "One rotation {\"axis\": \"x\"|\"y\"|\"z\"|{body, edge}, \"angle\": degrees, \"center\": [x,y,z]} or a list of them",
                     "anyOf": [["type": "object"], ["type": "array", "items": ["type": "object"]]],
                 ],
-                "name": Self.name,
+                "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures,
             ], required: ["bodies"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
-            let r = try await Resolver.load(ws, args)
+            let r = try await resolver(ws, args)
             let bodies = try r.bodies(a["bodies"], key: "bodies").map(\.ref)
             let rotations = a["rotate"].map { $0.array ?? [$0] } ?? []
             var moves: [Move] = try rotations.map { rot in
@@ -468,6 +468,10 @@ extension FilletTools {
                 throw ToolError("Give `translate` and/or `rotate`")
             }
             // One step per rotation ("Hat tilt", "Hat tilt 2", …), added as one undoable change.
+            if moves.count == 1 { return try await add(ws, .move(moves[0]), base: "Move", a) }
+            if let old = try StepPlacement.replaced(a, in: ws.document) {
+                throw ToolError("“\(old.name)” can only be replaced by one rotation and a translation. Delete it, and make this move under another name.")
+            }
             var scratch = ws.document
             var features: [Feature] = []
             for m in moves {
@@ -476,7 +480,7 @@ extension FilletTools {
                 scratch.features.append(f)
                 features.append(f)
             }
-            let (model, warnings) = try await Change.apply(ws, action: "New \(features[0].name)", newFeature: features.last?.id) { d in
+            let (model, warnings, _) = try await Change.apply(ws, action: "New \(features[0].name)", newFeature: features.last?.id) { d in
                 for f in features { _ = d.addFeature(f) }
             }
             return Report.added(ws, model, warnings: warnings, feature: features.last!.id,
@@ -504,12 +508,12 @@ extension FilletTools {
                                         "z": Self.vec3("Direction of the Z factor")]],
                 "orientation": ["type": "object", "description": "Turns the X, Y and Z axes the factors apply along: {\"axis\": \"x\"|\"y\"|\"z\"|[x,y,z], \"angle\": degrees}",
                                 "properties": ["axis": [:], "angle": Self.expr("Degrees")]],
-                "name": Self.name,
+                "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures,
             ], required: ["bodies", "factors"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
-            let r = try await Resolver.load(ws, args)
+            let r = try await resolver(ws, args)
             let bodies = try r.bodies(a["bodies"], key: "bodies")
             let factors: Vec3Expr
             if let f = a["factors"], f.array == nil {
@@ -545,12 +549,12 @@ extension FilletTools {
             inputSchema: Self.object([
                 "bodies": Self.bodies, "plane": Self.plane,
                 "offset": Self.expr("Origin-plane offset along its normal (\"yz\" with offset 0 mirrors left↔right across x = 0)"),
-                "merge": Self.boolean("Fuse copies with the originals (default true)"), "name": Self.name,
+                "merge": Self.boolean("Fuse copies with the originals (default true)"), "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures,
             ], required: ["bodies", "plane"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
-            let r = try await Resolver.load(ws, args)
+            let r = try await resolver(ws, args)
             let m = Mirror(bodies: try r.bodies(a["bodies"], key: "bodies").map(\.ref),
                            plane: try r.plane(a["plane"], offset: try a.optionalExpr("offset")),
                            merge: a.bool("merge", default: true))
@@ -574,12 +578,12 @@ extension FilletTools {
                 "layout": Self.string("Pattern type", enum: ["linear", "circular"]),
                 "axis": Self.axis, "count": Self.expr("Total count including the original"),
                 "spacing": Self.expr("Linear: distance between copies"),
-                "angle": Self.expr("Circular: total angle (default 360)"), "name": Self.name,
+                "angle": Self.expr("Circular: total angle (default 360)"), "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures,
             ], required: ["layout", "axis", "count"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
-            let r = try await Resolver.load(ws, args)
+            let r = try await resolver(ws, args)
             let axis = try r.axis(a["axis"], key: "axis")
             let layout: PatternLayout = switch try a.string("layout") {
             case "linear": .linear(direction: axis, count: try a.expr("count"), spacing: try a.expr("spacing"))
@@ -614,12 +618,12 @@ extension FilletTools {
             name: "lay_flat", title: "Lay flat",
             description: "Rotates a body so a flat face lies on the bed (z = 0), for printing.",
             inputSchema: Self.object(["body": Self.body, "face": [
-                "description": "Face index or filter", "anyOf": [["type": "integer"], Self.filter]], "name": Self.name],
+                "description": "Face index or filter", "anyOf": [["type": "integer"], Self.filter]], "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures],
                                      required: ["body", "face"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
-            let r = try await Resolver.load(ws, args)
+            let r = try await resolver(ws, args)
             let (b, _, ref) = try r.faceRef(["body": .string(try a.string("body")), "face": a["face"] ?? .null], key: "face")
             return try await add(ws, .layFlat(LayFlat(body: b.ref, face: ref)), base: "Lay Flat", a)
         }
@@ -639,7 +643,7 @@ extension FilletTools {
                 indices, "all" or a filter, including {"created_by": …} and {"chain_of": …}. They are picked on the bodies \
                 as they are just before the step (list_edges/list_faces with `before` show them).
                 """,
-            inputSchema: Self.object(["feature": Self.string("Step name or id"),
+            inputSchema: Self.object(["feature": Self.string("Step name or id (`name` works too)"),
                                       "changes": ["type": "object", "description": "Merge patch for the step's JSON"],
                                       "edges": Self.selection, "faces": Self.selection,
                                       "body": Self.string("Body the edges or faces are on (default: the step's)"),
@@ -648,7 +652,7 @@ extension FilletTools {
             let a = Args(args)
             let ws = try host.requireCurrent()
             let r = try await Resolver.load(ws)
-            let old = try r.feature(try a.string("feature"))
+            let old = try r.feature(try a.step())
             guard a["changes"] != nil || a["edges"] != nil || a["faces"] != nil else {
                 throw ToolError("Give `changes`, `edges` or `faces`")
             }
@@ -667,6 +671,9 @@ extension FilletTools {
                 throw ToolError("The patched step isn't valid: \(Self.decodingMessage(error))")
             }
             f.id = old.id
+            if f.name.lowercased() != old.name.lowercased(), let other = StepPlacement.step(named: f.name, in: ws.document) {
+                throw ToolError("“\(old.name)” can't be called “\(f.name)”: there's a \(other.kind.typeName) step with that name. Nothing was changed.")
+            }
             var extra: [String: JSONValue] = [:]
             var blend: (shape: Shape, edges: [Int], size: Expr, fillet: Bool, r: Resolver)?
             if a["edges"] != nil || a["faces"] != nil {
@@ -681,9 +688,9 @@ extension FilletTools {
             }
             let allow = a.bool("allow_failures", default: false)
             do {
-                let (model, warnings) = try await Change.apply(ws, action: "Edit \(f.name)", newFeature: allow || f.suppressed ? nil : f.id,
-                                                   allowFailures: allow) { try $0.updateFeature(f) }
-                return Report.added(ws, model, warnings: warnings, feature: f.id, extra: extra.merging(Self.sketchInfo(f, model)) { a, _ in a })
+                let (model, warnings, effect) = try await Change.apply(ws, action: "Edit \(f.name)", newFeature: allow || f.suppressed ? nil : f.id,
+                                                                       effectOf: f.id, allowFailures: allow) { try $0.updateFeature(f) }
+                return Report.added(ws, model, warnings: warnings, feature: f.id, effect: effect, replaced: true, extra: extra.merging(Self.sketchInfo(f, model)) { a, _ in a })
             } catch let error as ToolError {
                 guard let blend else { throw error }
                 throw await Self.diagnosed(error, shape: blend.shape, edges: blend.edges, size: blend.size, fillet: blend.fillet, blend.r)
@@ -817,16 +824,16 @@ extension FilletTools {
         MCPTool(
             name: "delete_feature", title: "Delete step",
             description: "Deletes a step. With cascade, the steps that depend on it go too; otherwise they would break, which is refused unless allow_failures.",
-            inputSchema: Self.object(["feature": Self.string("Step name or id"),
+            inputSchema: Self.object(["feature": Self.string("Step name or id (`name` works too)"),
                                       "cascade": Self.boolean("Also delete dependent steps"),
                                       "allow_failures": Self.allowFailures], required: ["feature"])
         ) { args in
             let a = Args(args)
             let ws = try host.requireCurrent()
             let r = try await Resolver.load(ws, args)
-            let f = try r.feature(try a.string("feature"))
+            let f = try r.feature(try a.step())
             var removed: [UUID] = []
-            let (model, warnings) = try await Change.apply(ws, action: "Delete \(f.name)", allowFailures: a.bool("allow_failures", default: false)) { doc in
+            let (model, warnings, _) = try await Change.apply(ws, action: "Delete \(f.name)", allowFailures: a.bool("allow_failures", default: false)) { doc in
                 removed = try doc.deleteFeature(f.id, cascade: a.bool("cascade", default: false)).removed
                 for id in removed { doc.bodyColors[BodyRef(id)] = nil }
             }
@@ -849,7 +856,7 @@ extension FilletTools {
             let bodies = try r.bodies(a["bodies"], key: "bodies")
             let input = try a.string("color")
             let hex = try NamedColor.hex(input)
-            let (model, warnings) = try await Change.apply(ws, action: "Color \(bodies.count == 1 ? r.bodyLabel(bodies[0]) : "Bodies")") { doc in
+            let (model, warnings, _) = try await Change.apply(ws, action: "Color \(bodies.count == 1 ? r.bodyLabel(bodies[0]) : "Bodies")") { doc in
                 for b in bodies { doc.bodyColors[b.ref] = hex }
             }
             return .json(["colored": .array(bodies.map { .string(r.bodyLabel($0)) }), "color": hex.map { .string($0) } ?? "default",
@@ -912,18 +919,28 @@ extension FilletTools {
                 throw ToolError("`format` must be 3mf, stl, step or fillet")
             }
             let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
-            return .json(["path": .string(url.path), "bytes": .number(Double(size)), "bodies": .number(Double(bodies.count)),
-                          "body_names": .array(bodies.map { .string(r.bodyLabel($0)) })])
+            var out: [String: JSONValue] = [
+                "path": .string(url.path), "bytes": .number(Double(size)), "bodies": .number(Double(bodies.count)),
+                "body_names": .array(bodies.map { .string(r.bodyLabel($0)) }),
+            ]
+            // For the `fillet` command, which writes the file where the user wants it: macOS keeps other
+            // programs out of the app's folder, and an iPad's is on another device. Not in the schema,
+            // since an agent would get megabytes of text it can't use.
+            if a.bool("inline", default: false) {
+                out["data"] = .string(try Data(contentsOf: url).base64EncodedString())
+                if a["path"] == nil { try? FileManager.default.removeItem(at: url) }
+            }
+            return .json(.object(out))
         }
     }
 
     // MARK: Helpers
 
-    /// Adds a feature built by a tool (named from `name` or `base`) and reports it.
+    /// Adds the step a tool built (named from `name` or `base`), or puts it in the place of the one it replaces, and reports it.
     func add(_ ws: any DesignWorkspace, _ kind: FeatureKind, base: String, _ a: Args) async throws -> ToolResult {
-        let feature = Feature(name: Change.uniqueName(a.optionalString("name"), base: base, in: ws.document), kind)
-        let (model, warnings) = try await Change.apply(ws, action: "New \(feature.name)", newFeature: feature.id) { _ = $0.addFeature(feature) }
-        return Report.added(ws, model, warnings: warnings, feature: feature.id)
+        let step = try StepPlacement(a, base: base, kind, in: ws.document)
+        let (model, warnings, effect) = try await step.apply(ws)
+        return Report.added(ws, model, warnings: warnings, feature: step.feature.id, effect: effect, replaced: step.replaces)
     }
 
     nonisolated static func decodingMessage(_ error: Error) -> String {

@@ -121,6 +121,44 @@ public struct PrintAnalysis: Sendable {
             volume: volume, isWatertight: watertight, boundaryEdgeCount: boundary, nonManifoldEdgeCount: nonManifold)
     }
 
+    /// The overhang on one face of a body.
+    public struct OverhangFace: Hashable, Sendable {
+        /// Index into the analysed meshes.
+        public var mesh: Int
+        /// Index of the B-rep face.
+        public var face: Int
+        /// In mm².
+        public var area: Double
+        /// How far it leans out at its worst: degrees from vertical, 90 for a flat ceiling.
+        public var angle: Double
+        /// The middle of the overhanging part.
+        public var center: SIMD3<Double>
+    }
+
+    /// ``overhangTriangles`` put together per face, the largest first. `meshes` are the ones analysed.
+    public func overhangFaces(of meshes: [Mesh]) -> [OverhangFace] {
+        struct Key: Hashable { var mesh, face: Int }
+        var faces: [Key: OverhangFace] = [:]
+        for t in overhangTriangles {
+            let mesh = meshes[t.mesh]
+            guard mesh.triangleFaces.indices.contains(t.triangle) else { continue }
+            let corners = (0..<3).map { SIMD3<Double>(mesh.positions[Int(mesh.indices[3 * t.triangle + $0])]) }
+            let cross = simd_cross(corners[1] - corners[0], corners[2] - corners[0]), length = simd_length(cross)
+            let area = length / 2, angle = asin(min(1, -cross.z / length)) * 180 / .pi
+            let key = Key(mesh: t.mesh, face: Int(mesh.triangleFaces[t.triangle]))
+            var f = faces[key] ?? OverhangFace(mesh: key.mesh, face: key.face, area: 0, angle: 0, center: .zero)
+            f.area += area
+            f.angle = max(f.angle, angle)
+            f.center += (corners[0] + corners[1] + corners[2]) / 3 * area
+            faces[key] = f
+        }
+        return faces.values.map { f in
+            var f = f
+            f.center /= f.area
+            return f
+        }.sorted { ($0.area, $1.mesh, $1.face) > ($1.area, $0.mesh, $0.face) }
+    }
+
     /// The three corners of triangle `t`, or nil when an index is out of range.
     static func triangle(_ mesh: Mesh, _ pos: [SIMD3<Double>], _ t: Int) -> (SIMD3<Double>, SIMD3<Double>, SIMD3<Double>)? {
         let i0 = Int(mesh.indices[3 * t]), i1 = Int(mesh.indices[3 * t + 1]), i2 = Int(mesh.indices[3 * t + 2])

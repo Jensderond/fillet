@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Mac release: Fillet.app (Release, arm64 only, signed with a Developer ID, the hardened
 # runtime and the app's entitlements) with OpenCascade in Contents/Frameworks/OCCT.framework, the
-# fillet-mcp helper embedded in Contents/Helpers and the updater in Contents/XPCServices, notarized
+# `fillet` command embedded in Contents/Helpers and the updater in Contents/XPCServices, notarized
 # and packed as build/release/Fillet-<version>.dmg with the drawing-sheet window from docs/dmg.
 #
 # Signing identity: $FILLET_SIGN_IDENTITY, else the first "Developer ID Application" identity in the
@@ -25,7 +25,7 @@ VERSION="${1:?usage: scripts/release.sh <version>}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DD="$ROOT/build/dd-release"
 APP="$DD/Build/Products/Release/Fillet.app"
-HELPER="$APP/Contents/Helpers/fillet-mcp"
+HELPER="$APP/Contents/Helpers/fillet"
 UPDATER="$APP/Contents/XPCServices/FilletUpdater.xpc"
 OCCT="$APP/Contents/Frameworks/OCCT.framework"
 ENTITLEMENTS="$ROOT/App/Fillet.entitlements"
@@ -57,17 +57,17 @@ SHORT="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Co
 [ -d "$UPDATER" ] || { echo "Fillet.app has no FilletUpdater.xpc" >&2; exit 1; }
 [ -f "$OCCT/OCCT" ] || { echo "Fillet.app has no Frameworks/OCCT.framework" >&2; exit 1; }
 
-echo "==> Building fillet-mcp"
-swift build -c release --product fillet-mcp
-BIN="$(swift build -c release --product fillet-mcp --show-bin-path)/fillet-mcp"
-[ "$(lipo -archs "$BIN")" = "arm64" ] || { echo "fillet-mcp is not arm64 only" >&2; exit 1; }
+echo "==> Building the fillet command"
+swift build -c release --product fillet
+BIN="$(swift build -c release --product fillet --show-bin-path)/fillet"
+[ "$(lipo -archs "$BIN")" = "arm64" ] || { echo "fillet is not arm64 only" >&2; exit 1; }
 
 echo "==> Embedding and signing"
 # The app and the helper turn library validation off, so a user can swap in their own OCCT build
 # (LGPL): it would otherwise only load libraries signed by our Team ID. Only here: the entitlements
 # file is shared with the iPad app.
 APP_ENTITLEMENTS="$DD/Fillet-release.entitlements"
-HELPER_ENTITLEMENTS="$DD/fillet-mcp.entitlements"
+HELPER_ENTITLEMENTS="$DD/fillet-command.entitlements"
 cp "$ENTITLEMENTS" "$APP_ENTITLEMENTS"
 plutil -create xml1 "$HELPER_ENTITLEMENTS"
 for f in "$APP_ENTITLEMENTS" "$HELPER_ENTITLEMENTS"; do
@@ -75,6 +75,8 @@ for f in "$APP_ENTITLEMENTS" "$HELPER_ENTITLEMENTS"; do
 done
 mkdir -p "$APP/Contents/Helpers"
 cp "$BIN" "$HELPER"
+# Its name up to 0.10, in the configuration of agents set up then: started by it, it's the MCP server.
+ln -sf fillet "$APP/Contents/Helpers/fillet-mcp"
 # The helper links @rpath/OCCT.framework like the app; find it in Contents/Frameworks.
 install_name_tool -add_rpath @executable_path/../Frameworks "$HELPER"
 # Notarization needs the hardened runtime and a secure timestamp on everything nested.
@@ -84,7 +86,7 @@ SIGN=(codesign --force --timestamp --options runtime --sign "$IDENTITY")
 # The helper on its own: hardened runtime but no sandbox, so headless mode can open and save
 # .fillet files anywhere.
 "${SIGN[@]}" --entitlements "$HELPER_ENTITLEMENTS" \
-  --identifier app.fillet.fillet-mcp "$HELPER"
+  --identifier app.fillet.fillet "$HELPER"
 # The updater likewise: not sandboxed, so it can replace Fillet.app.
 "${SIGN[@]}" "$UPDATER"
 # Then the app with its entitlements. No --deep: OCCT, the helper and the updater keep their own
@@ -96,7 +98,10 @@ codesign --verify --strict "$UPDATER"
 codesign --verify --strict --deep "$APP"
 # A valid signature can still be refused at load time (library validation, see above). The helper
 # is signed like the app, so it starting (and loading OCCT) shows the app can too.
-"$HELPER" --help > /dev/null || { echo "fillet-mcp can't load OCCT.framework (see above)" >&2; exit 1; }
+# Through both names, and with a script: the kernel and the script engine have to run as signed.
+"$APP/Contents/Helpers/fillet-mcp" --help > /dev/null || { echo "fillet can't load OCCT.framework (see above)" >&2; exit 1; }
+[ "$("$HELPER" run -e 'fillet.primitive({ kind: "box", dimensions: { width: 5, depth: 5, height: 5 }, at: [0, 0, 0] }).step.status' 2> /dev/null)" = ok ] \
+  || { echo "fillet can't run a script" >&2; exit 1; }
 
 notarize() {
   xcrun notarytool submit "$1" --keychain-profile "$PROFILE" --wait

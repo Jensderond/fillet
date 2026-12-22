@@ -8,29 +8,46 @@ import Foundation
 enum Change {
     /// - Parameters:
     ///   - newFeature: a step being added; it must evaluate cleanly.
+    ///   - effectOf: the step to report the effect of (default: `newFeature`).
     ///   - allowFailures: commit even when other steps start failing.
     ///
     /// Checking takes time, and in the app the user can edit meanwhile; the change is then
     /// rebuilt on their edit instead of overwriting it.
     static func apply(
-        _ ws: any DesignWorkspace, action: String, newFeature: UUID? = nil, allowFailures: Bool = false,
+        _ ws: any DesignWorkspace, action: String, newFeature: UUID? = nil, effectOf step: UUID? = nil, allowFailures: Bool = false,
         _ mutate: (inout Document) throws -> Void
-    ) async throws -> (model: EvaluatedModel, warnings: [String]) {
+    ) async throws -> (model: EvaluatedModel, warnings: [String], effect: StepEffect?) {
         for _ in 0..<5 {
             let base = ws.document
             let before = await ws.evaluated()
             guard base == ws.document else { continue }
             var doc = base
             try mutate(&doc)
-            guard doc != base else { return (before, []) }
+            guard doc != base else { return (before, [], nil) }
             let candidate = await ws.preview(doc)
+            let effect = await effect(of: step ?? newFeature, ws, before: before, base: base, candidate, doc)
             guard base == ws.document else { continue }
             try check(candidate, before: before, doc: doc, newFeature: newFeature, allowFailures: allowFailures)
-            let warnings = drift(candidate, before: before, doc: doc, newFeature: newFeature)
+            let warnings = [effect?.nothingChanged].compactMap(\.self) + drift(candidate, before: before, doc: doc, newFeature: newFeature)
             // No suspension between the check above and the commit's write, so nothing slips in between.
-            return (await ws.commit(doc, action: action), warnings)
+            return (await ws.commit(doc, action: action), warnings, effect)
         }
         throw ToolError("The design kept changing while this step was checked (is the user editing?). Try again.")
+    }
+
+    /// What a step does to the bodies it finds: those just before it, which for the last step are
+    /// the design's. (Around an earlier step they're evaluated here; the kernel's work is cached.)
+    private static func effect(
+        of id: UUID?, _ ws: any DesignWorkspace, before: EvaluatedModel, base: Document, _ candidate: EvaluatedModel, _ doc: Document
+    ) async -> StepEffect? {
+        guard let id, candidate.status[id] == .ok, let f = doc.feature(id) else { return nil }
+        if case .sketch = f.kind { return nil }
+        let active = doc.activeFeatures
+        guard let i = active.firstIndex(where: { $0.id == id }) else { return nil }
+        let isNew = base.feature(id) == nil, isLast = i == active.count - 1
+        let bodiesBefore = isNew && isLast ? before.bodies : await ws.preview(doc, before: id).bodiesBefore ?? []
+        let bodiesAfter = isLast ? candidate.bodies : await ws.preview(doc, before: active[i + 1].id).bodiesBefore ?? []
+        return StepEffect(step: f, before: bodiesBefore, after: bodiesAfter, document: doc)
     }
 
     private static func check(
@@ -103,7 +120,7 @@ enum Change {
     /// (a quarter of the model's size away costs 1).
     static let driftScore = 0.3
 
-    /// A name for a new step: the agent's choice (made unique) or "Base N".
+    /// A name for one of the steps a tool makes at once: `requested` (made unique) or "Base N".
     static func uniqueName(_ requested: String?, base: String, in doc: Document) -> String {
         let names = Set(doc.features.map { $0.name.lowercased() })
         if let requested = requested?.trimmingCharacters(in: .whitespaces), !requested.isEmpty {
@@ -174,14 +191,24 @@ enum Report {
     }
 
     /// What a modeling tool returns: the step it made, the bodies it made or changed, and the body names now.
+    /// `effect` adds how much material the step added to or took from each body.
     static func added(_ ws: any DesignWorkspace, _ model: EvaluatedModel, warnings: [String] = [], feature id: UUID,
-                      extra: [String: JSONValue] = [:]) -> ToolResult {
+                      effect: StepEffect? = nil, replaced: Bool = false, extra: [String: JSONValue] = [:]) -> ToolResult {
         let r = Resolver(document: ws.document, model: model)
         var out = extra
         if let f = ws.document.feature(id) {
-            out["step"] = ["name": .string(f.name), "type": .string(f.kind.typeName), "status": Describe.status(model.status[id])]
+            var step: [String: JSONValue] = ["name": .string(f.name), "type": .string(f.kind.typeName), "status": Describe.status(model.status[id])]
+            if let o = f.kind.operation { step["operation"] = .string(o == .newBody ? "new_body" : o.rawValue) }
+            if replaced { step["replaced"] = true }
+            out["step"] = .object(step)
             let changed = model.bodies.filter { $0.lastFeature == id }
-            if !changed.isEmpty { out["changed_bodies"] = .array(changed.map { Describe.body($0, r, detail: true) }) }
+            if !changed.isEmpty {
+                out["changed_bodies"] = .array(changed.map { b in
+                    var o = Describe.body(b, r, detail: true).object ?? [:]
+                    if let v = effect?.volumes[b.ref] { o["volume_change_mm3"] = .rounded(v, 1) }
+                    return .object(o)
+                })
+            }
         }
         out["design"] = brief(ws, model, warnings: warnings)
         return .json(.object(out))

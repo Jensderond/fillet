@@ -79,6 +79,10 @@ listing them. A 50° threshold returned exactly the same area as the default 45�
 **Report:** the app is sandboxed, so `export` writes into its own temporary folder, and the agent
 couldn't copy the file out.
 
+**Done (2026-12-22):** `fillet … --live` and `fillet-mcp --connect` write the file themselves: they ask
+the app for its bytes (`export` with `inline`) and save them at `path`, also from an iPad. Agents
+connected straight to the app over HTTP still get a path in the app's own folder.
+
 **Found:** `export` writes to `path` or `FileManager.temporaryDirectory`. In the sandboxed Mac app
 that's inside the container, and on the iPad it's on another device altogether. The bundled
 `fillet-mcp --connect` helper (`Contents/Helpers/fillet-mcp`) runs outside the sandbox, as the

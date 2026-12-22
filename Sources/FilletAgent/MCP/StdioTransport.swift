@@ -15,66 +15,72 @@ public enum MCPStdioTransport {
         }
     }
 
+    /// What the bridge adds to the app's tools: tools of its own, and calls it answers itself
+    /// (it isn't sandboxed, so it can write files where the app can't).
+    public struct BridgeExtras: Sendable {
+        /// Listed after the app's tools.
+        public var tools: [ToolInfo]
+        /// Runs a call here, or returns nil to pass it on to the app.
+        public var handle: @Sendable (_ tool: String, _ arguments: JSONValue, _ app: RemoteToolCaller) async -> ToolResult?
+
+        public init(tools: [ToolInfo], handle: @escaping @Sendable (String, JSONValue, RemoteToolCaller) async -> ToolResult?) {
+            self.tools = tools
+            self.handle = handle
+        }
+    }
+
     /// Forwards stdio to a remote MCP server over HTTP (a bridge for stdio-only clients).
-    public static func bridge(to url: URL, token: String?) async {
-        await bridge(token: token) { _ in url }
+    public static func bridge(to url: URL, token: String?, extras: BridgeExtras? = nil) async {
+        await bridge(token: token, extras: extras) { _ in url }
     }
 
     /// Forwards stdio to the Fillet app over HTTP, asking `find` for its endpoint at the first
     /// request and again (`again` true) whenever it can't be reached: the app may have started
     /// since, or be listening on another port.
-    public static func bridge(token: String?, find: @escaping @Sendable (_ again: Bool) async -> URL) async {
+    public static func bridge(token: String?, extras: BridgeExtras? = nil,
+                              find: @escaping @Sendable (_ again: Bool) async -> URL) async {
         var url: URL?
         for await line in stdinLines() {
             guard !line.allSatisfy(\.isWhitespace) else { continue }
+            let body = Data(line.utf8)
+            let message = extras == nil ? nil : try? JSONValue(parsing: body)
             var target: URL
             if let url { target = url } else { target = await find(false) }
-            var outcome = await forward(line, to: target, token: token)
+            if let extras, let message, message["method"] == "tools/call", let id = message["id"],
+               let tool = message["params"]?["name"]?.string,
+               let result = await extras.handle(tool, message["params"]?["arguments"] ?? [:], RemoteToolCaller(endpoint: target, token: token)) {
+                url = result.isError ? nil : target  // look again next time: the app may have moved
+                write(MCPServer.encode(["jsonrpc": "2.0", "id": id, "result": MCPServer.encode(result)]))
+                continue
+            }
+            var outcome = await MCPHTTPClient.post(body, to: target, token: token)
             if case .unreachable = outcome {
                 // Nothing reached the server, so sending again is safe.
                 target = await find(true)
-                outcome = await forward(line, to: target, token: token)
+                outcome = await MCPHTTPClient.post(body, to: target, token: token)
             }
             url = target
             switch outcome {
-            case .answer(let data): write(data)
+            case .answer(let data):
+                write(message?["method"] == "tools/list" ? adding(extras?.tools ?? [], to: data) : data)
             case .accepted: break
             case .http(let status, let data):
                 replyWithError(to: line, "Fillet answered HTTP \(status): \(String(decoding: data, as: UTF8.self))")
             case .unreachable(let error), .failed(let error):
                 replyWithError(to: line, "Can't reach Fillet at \(target.absoluteString) (\(error.localizedDescription)). "
-                    + "Open Fillet and turn on Design ▸ Allow Agent Connections.")
+                    + RemoteToolCaller.turnOn)
             }
         }
     }
 
-    private enum Outcome {
-        case answer(Data)
-        case accepted
-        case http(Int, Data)
-        /// No connection was made: the request never got there.
-        case unreachable(Error)
-        case failed(Error)
-    }
-
-    private static func forward(_ line: String, to url: URL, token: String?) async -> Outcome {
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
-        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        request.httpBody = Data(line.utf8)
-        request.timeoutInterval = 600
-        do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if status == 202 || (status == 200 && data.isEmpty) { return .accepted }
-            return status == 200 ? .answer(data) : .http(status, data)
-        } catch let error as URLError where [.cannotConnectToHost, .cannotFindHost, .dnsLookupFailed].contains(error.code) {
-            return .unreachable(error)
-        } catch {
-            return .failed(error)
-        }
+    /// A `tools/list` answer with the bridge's own tools added (unless the app has them itself).
+    static func adding(_ tools: [ToolInfo], to answer: Data) -> Data {
+        guard var message = (try? JSONValue(parsing: answer))?.object, var result = message["result"]?.object,
+              let listed = result["tools"]?.array else { return answer }
+        let names = Set(listed.compactMap { $0["name"]?.string })
+        result["tools"] = .array(listed + tools.filter { !names.contains($0.name) }.map(\.listing))
+        message["result"] = .object(result)
+        return MCPServer.encode(.object(message))
     }
 
     /// Answers a request the bridge couldn't forward (notifications need no answer).

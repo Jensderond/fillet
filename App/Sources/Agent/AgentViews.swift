@@ -47,6 +47,9 @@ struct AgentSettings: View {
     @Bindable private var hub = AgentHub.shared
     @State private var copied = false
     @State private var copiedDesktop = false
+    #if os(macOS)
+    @State private var copiedSetup = false
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
@@ -58,18 +61,29 @@ struct AgentSettings: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            #if os(macOS)
+            // Works with connections off too: agents then build in files, without the window.
+            if let setup = hub.setupCommand {
+                VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                    Text("Set up your agents").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                    Text("Run this once in Terminal. Claude Code and other agents that use a terminal then know how to design in Fillet, with nothing to add to them.")
+                        .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    commandText(setup)
+                    Button(copiedSetup ? "Copied" : "Copy setup command") {
+                        copy(setup)
+                        copiedSetup = true
+                    }
+                }
+            }
+            #endif
             if hub.isEnabled {
                 Label(hub.statusText, systemImage: hub.isListening ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .font(Theme.caption)
                     .foregroundStyle(hub.isListening ? Theme.ok : Theme.warn)
                 VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                    Text("Connect Claude Code").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-                    Text(hub.claudeCodeCommand)
-                        .font(Theme.caption.monospaced())
-                        .textSelection(.enabled)
-                        .padding(Theme.Space.s)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.panel))
+                    Text(claudeCodeTitle).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                    commandText(hub.claudeCodeCommand)
                     Button(copied ? "Copied" : "Copy command") {
                         copy(hub.claudeCodeCommand)
                         copied = true
@@ -94,6 +108,23 @@ struct AgentSettings: View {
                 }
             }
         }
+    }
+
+    /// Second to the setup command, where there is one.
+    private var claudeCodeTitle: String {
+        #if os(macOS)
+        if hub.setupCommand != nil { return "Or connect Claude Code over MCP" }
+        #endif
+        return "Connect Claude Code"
+    }
+
+    private func commandText(_ command: String) -> some View {
+        Text(command)
+            .font(Theme.caption.monospaced())
+            .textSelection(.enabled)
+            .padding(Theme.Space.s)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.panel))
     }
 
     private func copy(_ text: String) {

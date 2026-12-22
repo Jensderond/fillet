@@ -102,15 +102,17 @@ struct FilletCommands: Commands {
                 .keyboardShortcut("i", modifiers: [.command, .shift])
             Divider()
             Toggle("Allow Agent Connections", isOn: Bindable(AgentHub.shared).isEnabled)
+            #if os(macOS)
+            // The setup command also serves agents that build in files, with connections off.
             Button("Copy Agent Setup Command") {
-                #if os(macOS)
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(AgentHub.shared.claudeCodeCommand, forType: .string)
-                #else
-                UIPasteboard.general.string = AgentHub.shared.claudeCodeCommand
-                #endif
+                NSPasteboard.general.setString(AgentHub.shared.setupCommand ?? AgentHub.shared.claudeCodeCommand, forType: .string)
             }
-            .disabled(!AgentHub.shared.isEnabled)
+            .disabled(!AgentHub.shared.isEnabled && AgentHub.shared.setupCommand == nil)
+            #else
+            Button("Copy Agent Setup Command") { UIPasteboard.general.string = AgentHub.shared.claudeCodeCommand }
+                .disabled(!AgentHub.shared.isEnabled)
+            #endif
         }
 
         CommandMenu("Sketch") {

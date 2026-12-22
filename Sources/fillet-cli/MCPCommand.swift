@@ -1,15 +1,27 @@
 import FilletAgent
 import FilletCore
+import FilletScript
 import Foundation
 
-/// `fillet-mcp`: Fillet's MCP server for agents, over stdio.
-///
-///     fillet-mcp [design.fillet]           headless: model in this process, saving to the file after every step
-///     fillet-mcp --connect [url] [--token t]  bridge to the running app, so the user watches (found when no url)
-@main
-struct FilletMCPCommand {
-    static func main() async {
-        var args = Array(CommandLine.arguments.dropFirst())
+/// `fillet mcp`: Fillet's MCP server for agents, over stdio. Also what this command does when it
+/// is started as `fillet-mcp`, its name before it could do more.
+enum MCPCommand {
+    static let usage = """
+        fillet mcp — Fillet's MCP server for AI agents that can't run commands (stdio)
+
+          fillet mcp [design.fillet]
+              Headless: designs in this process, no window. With a file, the design is loaded from it
+              (or created) and saved after every step, so it opens in Fillet afterwards.
+
+          fillet mcp --connect [URL] [--token TOKEN]
+              Bridges to the running Fillet app (Design ▸ Allow Agent Connections), so the user sees
+              the agent work in their window. Without a URL it finds the app: the endpoint the Mac
+              app writes, then 127.0.0.1 ports 7878-7888, then Bonjour (an iPad), and finally
+              http://127.0.0.1:7878/mcp. TOKEN (or $FILLET_MCP_TOKEN) is needed for an iPad.
+        """
+
+    static func run(_ words: [String]) async throws {
+        var args = words
         if args.contains("-h") || args.contains("--help") {
             print(usage)
             return
@@ -25,10 +37,10 @@ struct FilletMCPCommand {
             if let t = args.firstIndex(of: "--token"), t + 1 < args.count { token = args[t + 1] }
             if let url {
                 log("bridging stdio to \(url.absoluteString)")
-                await MCPStdioTransport.bridge(to: url, token: token)
+                await MCPStdioTransport.bridge(to: url, token: token, extras: ScriptTool.bridgeExtras)
             } else {
                 log("bridging stdio to the running Fillet app (found at the first request)")
-                await MCPStdioTransport.bridge(token: token) { again in
+                await MCPStdioTransport.bridge(token: token, extras: ScriptTool.bridgeExtras) { again in
                     let (url, source) = await MCPDiscovery.discover()
                     switch source {
                     case .fallback: log("no running Fillet found\(again ? " again" : ""); trying \(url.absoluteString)")
@@ -42,39 +54,28 @@ struct FilletMCPCommand {
 
         let workspace: HeadlessWorkspace
         if let path = args.first(where: { !$0.hasPrefix("-") }) {
-            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            let url = Toolbox.fileURL(path)
             do {
-                workspace = try HeadlessWorkspace(fileURL: url)
+                workspace = try await HeadlessWorkspace(fileURL: url)
             } catch {
-                log("can't open \(url.path): \(error)")
-                exit(1)
+                throw CommandError("can't open \(url.path): \(error)")
             }
             log("headless, saving to \(url.path)")
         } else {
-            workspace = HeadlessWorkspace()
+            workspace = await HeadlessWorkspace()
             log("headless, in memory (use save_design to write a file)")
         }
-        let host = HeadlessHost(workspace: workspace)
-        let server = FilletMCP.makeServer(host: host, extraTools: FileTools.tools(workspace))
-        await MCPStdioTransport.run(server)
+        await MCPStdioTransport.run(await Headless.server(workspace))
     }
+}
 
-    static let usage = """
-        fillet-mcp — Fillet's MCP server for AI agents (stdio)
-
-          fillet-mcp [design.fillet]
-              Headless: designs in this process, no window. With a file, the design is loaded from it
-              (or created) and saved after every step, so it opens in Fillet afterwards.
-
-          fillet-mcp --connect [URL] [--token TOKEN]
-              Bridges to the running Fillet app (Design ▸ Allow Agent Connections), so the user sees
-              the agent work in their window. Without a URL it finds the app: the endpoint the Mac
-              app writes, then 127.0.0.1 ports 7878-7888, then Bonjour (an iPad), and finally
-              http://127.0.0.1:7878/mcp. TOKEN (or $FILLET_MCP_TOKEN) is needed for an iPad.
-        """
-
-    static func log(_ s: String) {
-        FileHandle.standardError.write(Data("fillet-mcp: \(s)\n".utf8))
+/// The server around a design in this process.
+@MainActor
+enum Headless {
+    static func server(_ workspace: HeadlessWorkspace) -> MCPServer {
+        let server = FilletMCP.makeServer(host: HeadlessHost(workspace: workspace), extraTools: FileTools.tools(workspace))
+        server.add(ScriptTool.tool(for: server))
+        return server
     }
 }
 

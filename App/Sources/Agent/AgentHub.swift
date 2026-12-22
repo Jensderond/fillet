@@ -164,8 +164,14 @@ final class AgentHub: WorkspaceHost {
     }
 
     /// The bundled stdio helper (`Contents/Helpers/fillet-mcp`), when this build has one.
-    var helperPath: String? {
-        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/fillet-mcp")
+    var helperPath: String? { Self.helper("fillet-mcp") }
+
+    /// Puts the bundled `fillet` command on the PATH and tells agents about it, when this build
+    /// has it. After that they need no MCP server.
+    var setupCommand: String? { Self.helper("fillet").map { "\"\($0)\" setup" } }
+
+    private static func helper(_ name: String) -> String? {
+        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/\(name)")
         return FileManager.default.isExecutableFile(atPath: url.path) ? url.path : nil
     }
 
