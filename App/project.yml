@@ -127,6 +127,14 @@ targets:
       path: Updater/Info.plist
       properties:
         CFBundleDisplayName: Fillet Updater
+        # Updates are only installed when they're signed like this: Fillet's Developer ID (App/Updater/
+        # UpdateSignature.swift). Installed copies keep the rule they shipped with, so before signing
+        # with another team, release a version that accepts both teams.
+        FilletUpdateRequirement: >-
+          identifier "app.fillet.Fillet" and anchor apple generic
+          and certificate 1[field.1.2.840.113635.100.6.2.6] exists
+          and certificate leaf[field.1.2.840.113635.100.6.1.13] exists
+          and certificate leaf[subject.OU] = "7ZBFS4P4K2"
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         XPCService:

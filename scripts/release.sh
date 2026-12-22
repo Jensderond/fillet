@@ -98,6 +98,10 @@ codesign --verify --strict "$UPDATER"
 codesign --verify --strict --deep "$APP"
 # A valid signature can still be refused at load time (library validation, see above). The helper
 # is signed like the app, so it starting (and loading OCCT) shows the app can too.
+# Installed copies only take an update that meets the requirement they carry (UpdateSignature.swift).
+REQUIREMENT="$(/usr/libexec/PlistBuddy -c 'Print :FilletUpdateRequirement' "$UPDATER/Contents/Info.plist")"
+codesign --verify --strict --deep -R="$REQUIREMENT" "$APP" \
+  || { echo "Installed copies of Fillet would refuse this release: it doesn't meet FilletUpdateRequirement in App/project.yml" >&2; exit 1; }
 # Through both names, and with a script: the kernel and the script engine have to run as signed.
 "$APP/Contents/Helpers/fillet-mcp" --help > /dev/null || { echo "fillet can't load OCCT.framework (see above)" >&2; exit 1; }
 [ "$("$HELPER" run -e 'fillet.primitive({ kind: "box", dimensions: { width: 5, depth: 5, height: 5 }, at: [0, 0, 0] }).step.status' 2> /dev/null)" = ok ] \

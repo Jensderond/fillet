@@ -100,6 +100,12 @@ struct Version: Comparable, Sendable, CustomStringConvertible {
 
 struct UpdateError: LocalizedError {
     let errorDescription: String?
-    init(_ message: String) { errorDescription = message }
+    /// The update isn't Fillet's own, so it mustn't be installed by hand either.
+    let isUntrusted: Bool
+
+    init(_ message: String, isUntrusted: Bool = false) {
+        errorDescription = message
+        self.isUntrusted = isUntrusted
+    }
 }
 #endif

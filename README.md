@@ -64,7 +64,8 @@ The Mac app updates itself from this repository's GitHub releases. Once a day (w
 updates automatically* is on) and from *Fillet ▸ Check for Updates…*, it looks for the newest
 release with a version above its own: a `v0.3.2` tag (prereleases count) with the DMG attached.
 A new version shows as an orange *Update* button in the window toolbar. *Install Update* downloads
-the DMG, checks it against the SHA-256 GitHub lists for the asset, and stages the new app; it
+the DMG, checks it against the SHA-256 GitHub lists for the asset, checks that the app in it is
+signed with Fillet's Developer ID (`FilletUpdateRequirement` in `App/project.yml`), and stages it; it
 replaces the old one when Fillet quits (*Relaunch Now* quits and reopens). The swap is done by
 `FilletUpdater.xpc` (`App/Updater`), which runs outside the app's sandbox. Where Fillet can't
 replace itself (run from the DMG or a folder it can't write to, or macOS's App Management

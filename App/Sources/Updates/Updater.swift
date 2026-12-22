@@ -211,8 +211,15 @@ final class Updater {
         } catch is CancellationError {
             phase = .available(release)
         } catch {
+            if (error as? UpdateError)?.isUntrusted == true { discardDiskImage() }
             phase = .failed(release, message: Self.message(for: error))
         }
+    }
+
+    /// Not Fillet's own: it isn't offered to install by hand, and doesn't stay around.
+    private func discardDiskImage() {
+        if let diskImage { try? FileManager.default.removeItem(at: diskImage) }
+        diskImage = nil
     }
 
     private func progressed(_ release: Release, received: Int64, total: Int64) {
@@ -236,11 +243,11 @@ final class Updater {
                 once.resume(with: .failure(UpdateError("This copy of Fillet has no updater.")))
                 return
             }
-            installer.prepare(diskImage: file, sha256: sha256, replacing: appPath) { staged, message in
+            installer.prepare(diskImage: file, sha256: sha256, replacing: appPath) { staged, message, isUntrusted in
                 if let staged {
                     once.resume(with: .success(staged))
                 } else {
-                    once.resume(with: .failure(UpdateError(message ?? "The updater couldn't prepare the update.")))
+                    once.resume(with: .failure(UpdateError(message ?? "The updater couldn't prepare the update.", isUntrusted: isUntrusted)))
                 }
             }
         }
@@ -249,7 +256,11 @@ final class Updater {
     private func applicationWillTerminate() {
         guard case .ready = phase, let stagedApp else { return }
         let app = Bundle.main.bundleURL
-        if let failure = Self.install(stagedApp, replacing: app.path) {
+        let (failure, isUntrusted) = Self.install(stagedApp, replacing: app.path)
+        if let failure, isUntrusted {
+            NSLog("Fillet: the update didn't install (%@)", failure)
+            discardDiskImage()
+        } else if let failure {
             // Most likely App Management (System Settings ▸ Privacy & Security) or a folder
             // the user can't write to. Finder can still replace it.
             NSLog("Fillet: the update didn't install (%@); opening the disk image instead", failure)
@@ -259,17 +270,21 @@ final class Updater {
         }
     }
 
-    /// Swaps the staged app in, synchronously: the app is quitting. Returns a failure message, or nil.
-    private static func install(_ staged: String, replacing app: String) -> String? {
+    /// Swaps the staged app in, synchronously: the app is quitting. Returns a failure message, or
+    /// nil, and whether it failed because the update isn't Fillet's own.
+    private static func install(_ staged: String, replacing app: String) -> (failure: String?, isUntrusted: Bool) {
         let connection = connect()
         defer { connection.invalidate() }
         let outcome = Outcome()
         let installer = connection.synchronousRemoteObjectProxyWithErrorHandler { @Sendable error in
             outcome.message = error.localizedDescription
         } as? UpdateInstalling
-        guard let installer else { return "This copy of Fillet has no updater." }
-        installer.install(stagedPath: staged, replacing: app) { message in outcome.message = message }
-        return outcome.message
+        guard let installer else { return ("This copy of Fillet has no updater.", false) }
+        installer.install(stagedPath: staged, replacing: app) { message, isUntrusted in
+            outcome.message = message
+            outcome.isUntrusted = isUntrusted
+        }
+        return (outcome.message, outcome.isUntrusted)
     }
 
     /// Opens `app` once this process has exited, so the new copy doesn't start next to the old
@@ -319,11 +334,16 @@ final class Updater {
 
 /// The installer's answer to a synchronous call: nil when it installed, else what went wrong.
 private final class Outcome: Sendable {
-    private let value = Mutex<String?>("The updater didn't answer.")
+    private let value = Mutex<(message: String?, isUntrusted: Bool)>(("The updater didn't answer.", false))
 
     var message: String? {
-        get { value.withLock { $0 } }
-        set { value.withLock { $0 = newValue } }
+        get { value.withLock { $0.message } }
+        set { value.withLock { $0.message = newValue } }
+    }
+
+    var isUntrusted: Bool {
+        get { value.withLock { $0.isUntrusted } }
+        set { value.withLock { $0.isUntrusted = newValue } }
     }
 }
 

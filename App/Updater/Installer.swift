@@ -2,25 +2,28 @@ import CryptoKit
 import Foundation
 
 /// Stages and installs an update for the app that contains this service. The app has
-/// already checked the download; this checks it again, since it's what gets installed.
+/// already checked the download; this checks it again, since it's what gets installed, and
+/// checks who signed the app in it (``UpdateSignature``).
 final class Installer: NSObject, UpdateInstalling {
     func prepare(diskImage: FileHandle, sha256: String, replacing appPath: String,
-                 reply: @escaping @Sendable (String?, String?) -> Void) {
+                 reply: @escaping @Sendable (String?, String?, Bool) -> Void) {
         do {
             let staged = try stage(diskImage: diskImage, sha256: sha256, replacing: URL(fileURLWithPath: appPath))
-            reply(staged.path, nil)
+            reply(staged.path, nil, false)
         } catch {
-            reply(nil, error.localizedDescription)
+            reply(nil, error.localizedDescription, Self.isUntrusted(error))
         }
     }
 
-    func install(stagedPath: String, replacing appPath: String, reply: @escaping @Sendable (String?) -> Void) {
+    func install(stagedPath: String, replacing appPath: String, reply: @escaping @Sendable (String?, Bool) -> Void) {
         let fm = FileManager.default
         let app = URL(fileURLWithPath: appPath)
         let staged = URL(fileURLWithPath: stagedPath)
         // Beside the staged app, so both moves are renames on one volume.
         let previous = staged.deletingLastPathComponent().appendingPathComponent("Previous \(app.lastPathComponent)")
         do {
+            // Again, since this may be hours after staging and is the last chance to say no.
+            try UpdateSignature.check(staged)
             try fm.moveItem(at: app, to: previous)
             do {
                 try fm.moveItem(at: staged, to: app)
@@ -29,11 +32,17 @@ final class Installer: NSObject, UpdateInstalling {
                 throw error
             }
         } catch {
-            reply(error.localizedDescription)
+            reply(error.localizedDescription, Self.isUntrusted(error))
             return
         }
-        reply(nil)
+        reply(nil, false)
         try? fm.removeItem(at: previous)
+    }
+
+    private static func isUntrusted(_ error: any Error) -> Bool {
+        guard let error = error as? UntrustedUpdate else { return false }
+        NSLog("Fillet Updater: refused an update: %@", error.reason)
+        return true
     }
 
     // MARK: Staging
@@ -71,14 +80,19 @@ final class Installer: NSObject, UpdateInstalling {
         guard let identifier = Bundle(url: source)?.bundleIdentifier, identifier == Bundle(url: app)?.bundleIdentifier else {
             throw InstallError("The download isn't Fillet.")
         }
-        try run("/usr/bin/codesign", "--verify", "--deep", "--strict", source.path)
+        try UpdateSignature.check(source)
 
         // On the app's volume, so installing is a rename. Without the quarantine flag: this
-        // copy came from the release's own checksum, and the app was approved to run before.
+        // copy is signed like the app that was approved to run before.
         let staging = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: app, create: true)
         let staged = staging.appendingPathComponent(app.lastPathComponent)
-        try run("/usr/bin/ditto", "--noqtn", source.path, staged.path)
-        try run("/usr/bin/codesign", "--verify", "--deep", "--strict", staged.path)
+        do {
+            try run("/usr/bin/ditto", "--noqtn", source.path, staged.path)
+            try UpdateSignature.check(staged)
+        } catch {
+            try? fm.removeItem(at: staging)
+            throw error
+        }
         return staged
     }
 
