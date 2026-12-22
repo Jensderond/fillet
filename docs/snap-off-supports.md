@@ -11,7 +11,7 @@ sliced with Bambu Studio 02.09.02.65 on the "0.20mm Standard @BBL A1M" profile, 
 
 ```
         part ███████████████████████████████████
-  tooth ▸     ▐█▌        ▐█▌        ▐█▌      ▐█▌   0.8 mm wide, every 5 mm, one layer high
+  tooth ▸     ▐█▌        ▐█▌        ▐█▌     ▐█▌    1 mm wide, every 5 mm, one layer high
               ████████████████████████████████████ ◂ top follows the overhang, one layer below it
               ████████████████████████████████████
    wall ██ ▸ ◂ side gap                          ▏ ◂ ends flush with the free edge
@@ -22,9 +22,9 @@ sliced with Bambu Studio 02.09.02.65 on the "0.20mm Standard @BBL A1M" profile, 
 | What | Default | Why |
 | --- | --- | --- |
 | Thickness | 0.8 mm | Two bonded lines. The A1 mini profile drops walls of 0.40 mm and thinner, and lays 0.42 to 0.6 mm twice (measured). |
-| Spacing | 8 mm, centre to centre | The overhang's first layer bridges from fin to fin. Up to 5 mm doesn't sag, 10 mm is the usual limit. |
-| Gap | 0.2 mm: one layer | The first layer lands on the fin without welding to it, like a slicer's top distance. Use whole layers: 0.2 always gives exactly one empty layer, 0.1 gives none or one depending on the height. PETG sticks harder: use two. |
-| Teeth | 0.8 mm wide, every 5 mm, one at each end | They hold the fin and the overhang to each other. Small enough to snap, big enough to print (0.8 mm gets 85 % of its plastic, 0.45 mm gets 37 %, measured). |
+| Spacing | 6 mm, centre to centre | The overhang's first layer bridges from fin to fin: 5.2 mm in the air at 6 mm, 6.6 at 8 (measured). Up to 5 mm doesn't sag, 10 mm is the usual limit. |
+| Gap | 0.2 mm: one layer | The first layer lands on the fin without welding to it, like a slicer's top distance. Use the layer height you print with: at 0.2 mm layers a gap of 0.15 to 0.3 always gives exactly one empty layer, 0.1 can weld, 0.4 leaves two. PETG sticks harder: use two. |
+| Teeth | 1 mm wide, every 5 mm, the end ones 1.5 mm back from a free edge | They hold the fin and the overhang to each other. Small enough to snap, big enough to print (0.45 mm gets 37 % of its plastic, measured). Right at a free edge they can turn the slicer's lines along the fins, and they'd leave their mark where it shows. |
 | Side gap | 0.4 mm | Keeps a fin's end and flanks off the walls beside it. Slicers use 0.35 mm. |
 | Foot | 0.6 mm high, a quarter of the fin's height wide, 3.2 to 6 mm | Bed grip. Never wider than leaves a side gap to the next fin's foot and to the part. A fin on the part has no foot, but the same gap and teeth as at its top, so it snaps off there too. |
 
@@ -34,8 +34,14 @@ A tooth counts when it is wider than 0.42 mm both ways, and every corner of the 
 to be within 6.5 mm of one. The warning only tests corners, so a long bare span between two fins also
 clears it: a design without the warning isn't yet a design that prints. The spacing is what makes it print.
 
+**On a slope teeth would weld.** A tooth that follows a slope touches the part's outer wall in every
+layer it is high, and the slicer draws one wall around both: 7 layers at 60° from vertical, 16 at 45°
+(measured). So a tooth under a slope has a flat top and touches with its highest corner only, and a fin
+under a slope gets just one, which also keeps Bambu from putting a wide brim around a loose fin. Slopes
+of 2° and more never warn, with or without fins.
+
 **Snapping off.** Rock a fin sideways about its top line until the teeth let go. The teeth are the only
-contact, so what's left is a few 0.8 mm dots.
+contact, so what's left is a few 1 mm dots.
 
 ## Where fins go
 
