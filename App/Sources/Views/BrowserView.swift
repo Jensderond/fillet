@@ -1,3 +1,4 @@
+import FilletAgent
 import FilletCore
 import SwiftUI
 
@@ -21,8 +22,9 @@ struct BrowserView: View {
                         ForEach(session.model.bodies) { body in
                             let hidden = session.hiddenBodies.contains(body.ref)
                             BrowserRow(
-                                symbol: "cube.fill", title: body.name, selected: session.selection.contains(.body(body.ref)),
-                                dimmed: hidden, tint: session.document.bodyColors[body.ref].flatMap(Color.init(bodyHex:)),
+                                symbol: body.isSupport ? Supports.bodySymbol : "cube.fill",
+                                title: body.name, selected: session.selection.contains(.body(body.ref)), dimmed: hidden,
+                                tint: body.displayColor(in: session.document).flatMap(Color.init(bodyHex:)),
                                 trailing: {
                                     Button {
                                         if hidden { session.hiddenBodies.remove(body.ref) } else { session.hiddenBodies.insert(body.ref) }
@@ -43,7 +45,7 @@ struct BrowserView: View {
                                 let item = Selection.body(body.ref)
                                 session.selection = session.selection.contains(item) ? session.selection.filter { $0 != item } : [item]
                             }
-                            .contextMenu { BodyColorMenu(session: session, bodyRef: body.ref) }
+                            .contextMenu { BodyColorMenu(session: session, bodyRef: body.ref, isSupport: body.isSupport) }
                         }
                     }
                 }
@@ -75,6 +77,12 @@ struct BrowserView: View {
 struct BodyColorMenu: View {
     let session: DesignSession
     let bodyRef: BodyRef
+    /// Fins: their own colour is green, not the grey of a part.
+    var isSupport = false
+
+    private var swatches: [(name: String, hex: String)] {
+        isSupport ? [("Supports green", "")] + Self.swatches.dropFirst() : Self.swatches
+    }
 
     static let swatches: [(name: String, hex: String)] = [
         ("Slate", ""), ("Red", "#E53935"), ("Orange", "#FB8C00"), ("Yellow", "#FDD835"), ("Green", "#43A047"),
@@ -84,14 +92,14 @@ struct BodyColorMenu: View {
 
     var body: some View {
         Section("Color") {
-            ForEach(Self.swatches, id: \.name) { swatch in
+            ForEach(swatches, id: \.name) { swatch in
                 Button {
                     session.perform("Color Body") { $0.bodyColors[bodyRef] = swatch.hex.isEmpty ? nil : swatch.hex }
                 } label: {
                     if (session.document.bodyColors[bodyRef] ?? "") == swatch.hex {
                         Label(swatch.name, systemImage: "checkmark")
                     } else {
-                        Label { Text(swatch.name) } icon: { Self.swatchImage(swatch.hex) }
+                        Label { Text(swatch.name) } icon: { Self.swatchImage(swatch.hex.isEmpty && isSupport ? EvaluatedBody.supportColor : swatch.hex) }
                     }
                 }
             }
