@@ -217,7 +217,8 @@ FILLET_AUTOMATION=1 build/dd/Build/Products/Debug/Fillet.app/Contents/MacOS/Fill
 ```
 
 `FILLET_SCENARIO=selection` runs only the selection checks (tangent chains, loops, click and tap
-rules, window and crossing boxes); `FILLET_SCENARIO=featurePattern` only the feature pattern.
+rules, window and crossing boxes); `FILLET_SCENARIO=featurePattern` only the feature pattern;
+`FILLET_SCENARIO=supports` only snap-off supports.
 `FILLET_SCENARIO=section` runs only Section view (picking a plane, pressing and dragging the arrow
 and a tilt grip as a pointer does, flip, typed values, 2D section view and Section only, Escape, off
 and on); add

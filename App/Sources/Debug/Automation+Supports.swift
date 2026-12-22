@@ -1,0 +1,145 @@
+#if DEBUG
+import FilletCore
+import FilletKernel
+import FilletViewport
+import Foundation
+
+extension DebugAutomation {
+    /// Supports, driven like the UI, on a T: a stem with a shelf sticking out on both sides, and a
+    /// narrow ledge that prints without help. The print check finds the shelf and offers fins; a
+    /// tap drops one side, then puts it back; a typed spacing, commit, export, undo and redo.
+    static func supportsScenario(_ session: DesignSession) async {
+        func box(_ name: String, x: Double = 0, z: Double, _ size: [Expr], _ operation: Operation) -> Feature {
+            Feature(name: name, .primitive(Primitive(kind: .box, plane: .standard(.xy, offset: Expr(z)), position: Point2Expr(Expr(x), 0),
+                                                     dimensions: size, operation: operation)))
+        }
+        session.perform("T") { doc in
+            _ = doc.addFeature(box("Stem", z: 0, [12, 40, 30], .newBody))
+            _ = doc.addFeature(box("Shelf", z: 30, [72, 40, 6], .join))
+            _ = doc.addFeature(box("Ledge", x: 6.75, z: 20, [1.5, 40, 4], .join))
+        }
+        await settle(session)
+        session.frameBodies()
+        await settle(session)
+        guard let part = session.model.bodies.first, session.model.bodies.count == 1 else {
+            check(false, "a T to hold up (\(session.model.bodies.count) bodies, \(session.failedFeatures.map(\.reason)))"); return
+        }
+        // The shelf's right half: from below, the stem hides the left one.
+        let right = Vec3(20, 0, 30)
+        let ray = Ray(origin: .zero, direction: .unitZ)
+        func supports() -> Supports? { session.editingSupports }
+        func report() -> SupportsReport? { session.supportsReport(session.document.features.last?.id) }
+        func fins() -> EvaluatedBody? { session.model.bodies.first(where: \.isSupport) }
+        func tap(at p: Vec3) -> PickHit? {
+            let hit = pick(session, at: p)
+            session.viewportDidTap(target: hit?.target, hit: hit, ray: ray, location: .zero, modifiers: [])
+            return hit
+        }
+        /// From below, where the overhangs are.
+        func lookUp() {
+            var c = session.camera
+            c.pitch = -0.6
+            session.camera = c
+        }
+
+        check(session.unavailableReason(.supports) == nil, "Supports is available with a body")
+        check((session.printAnalysis?.overhangCount ?? 0) > 0, "the print check finds the overhangs")
+        await snap(session, "12a-supports-print-check")
+
+        // A picked underside starts the step on just that face.
+        lookUp()
+        await settle(session)
+        _ = tap(at: right)
+        await settle(session)
+        check(session.overhangingSelection.count == 1, "the shelf's underside is an overhang to add supports to")
+        await snap(session, "12b-supports-face-picked")
+        session.startSupports()
+        await settle(session)
+        check(supports()?.faces.count == 1, "Supports with that face picked holds up that face")
+        session.cancelEdit()
+        await settle(session)
+
+        // From the print check: every overhang.
+        session.startSupportsFromCheck()
+        await settle(session)
+        check(session.pickMode == .faces && supports()?.faces.isEmpty == true, "from the print check, Fillet finds the overhangs")
+        check(session.model.error(for: session.editing?.feature ?? UUID()) == nil, "the step works")
+        check(report()?.needingFins == 2 && (report()?.fins ?? 0) > 0, "it holds up both sides of the shelf: \(report()?.headline ?? "no report")")
+        check(fins() != nil && session.newestBody == part.ref, "the fins are a body of their own, which other tools don't start on")
+        check(session.makeScene().selection.count == 2, "both undersides are highlighted")
+        check(session.viewportSummary.contains(report()?.headline ?? "?"), "VoiceOver summary: \(session.viewportSummary)")
+        await snap(session, "12c-supports-below")
+        session.camera = session.camera.viewing(.iso)
+        await settle(session)
+        await snap(session, "12d-supports-all")
+
+        // Taps: one that can't be picked, then one side out and in again.
+        _ = tap(at: Vec3(0, 0, 36))
+        check(session.message?.text.contains("doesn't lean out") == true && supports()?.faces.isEmpty == true,
+              "the top can't be picked: \(session.message?.text ?? "no message")")
+        session.message = nil
+        lookUp()
+        await settle(session)
+        let all = report()?.fins ?? 0
+        let hit = tap(at: right)
+        check(hit?.target.bodyID == part.ref.feature, "a tap from below goes through the fins to the part")
+        await settle(session)
+        check(supports()?.faces.count == 1, "a tap on All switches to Picked, without that side")
+        check((report()?.fins ?? all) < all, "fewer fins: \(report()?.headline ?? "no report")")
+        await snap(session, "12e-supports-one-dropped")
+        _ = tap(at: right)
+        await settle(session)
+        check(supports()?.faces.count == 2 && report()?.fins == all, "tapping it again puts it back")
+
+        // A typed value waits for a pause and says so meanwhile.
+        session.updateEditing(whileTyping: true) { f in
+            if case .supports(var s) = f.kind { s.spacing = 5; f.kind = .supports(s) }
+        }
+        check(session.isEditedSupportsUpdating, "a typed spacing counts as updating at once")
+        session.camera = session.camera.viewing(.iso)
+        await snapUpdating(session, "12f-supports-updating")
+        await settle(session)
+        check((report()?.fins ?? 0) > all && !session.isEditedSupportsUpdating, "5 mm apart takes more fins: \(report()?.headline ?? "no report")")
+        await snap(session, "12g-supports-spacing")
+
+        session.commitEdit()
+        await settle(session)
+        check(session.document.features.last?.name == "Supports 1" && session.failedFeatures.isEmpty, "Supports 1 committed, nothing failed")
+        checkUndoState(session, expectUndo: true, "Undo available after Supports 1")
+        await snap(session, "12h-supports-done")
+
+        // The fins, picked, lead back to their step.
+        if let fins = fins() { session.selection = [.body(fins.ref)] }
+        check(session.selectedSupportsStep?.name == "Supports 1", "picked fins offer to edit their step")
+        await snap(session, "12i-supports-fins-picked")
+        session.selection = []
+
+        // Exports take the fins along unless told not to; hiding them leaves them out as well.
+        check(session.includesSupports && session.exportBodies.count == 2, "exports include the supports")
+        session.includesSupports = false
+        check(session.exportBodies.map(\.ref) == [part.ref], "without supports, an export has just the part")
+        session.includesSupports = true
+        if let fins = fins() { session.hiddenBodies.insert(fins.ref) }
+        check(!session.includesSupports, "hidden fins stay out of an export, and the switch says so")
+        session.includesSupports = true
+        check(session.hiddenBodies.isEmpty && session.exportBodies.count == 2, "switching them on shows them again")
+
+        if let undoManager = session.undoManager {
+            undoManager.undo()
+            await settle(session)
+            check(fins() == nil && session.lastSupportsStep == nil, "undo takes the fins away")
+            undoManager.redo()
+            await settle(session)
+            check(fins() != nil, "redo brings them back")
+        } else {
+            log("no undo manager in this host; undo checks skipped")
+        }
+    }
+
+    /// A snapshot while the step is still being recomputed.
+    private static func snapUpdating(_ session: DesignSession, _ name: String) async {
+        try? await Task.sleep(for: .milliseconds(350))
+        await snap(session, name)
+    }
+}
+#endif

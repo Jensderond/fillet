@@ -32,7 +32,8 @@ import UniformTypeIdentifiers
 /// `FILLET_SCENARIO=featurePattern` runs only the feature pattern scenario (Automation+Pattern.swift),
 /// `FILLET_SCENARIO=selection` only the selection one: chains, loops, clicks and boxes (Automation+Selection.swift),
 /// `FILLET_SCENARIO=snapping` only snapping and alignment guides at several zooms (Automation+Snapping.swift),
-/// `FILLET_SCENARIO=section` only Section view: picking, dragging, tilting, typing and leaving it (Automation+Section.swift).
+/// `FILLET_SCENARIO=section` only Section view: picking, dragging, tilting, typing and leaving it (Automation+Section.swift),
+/// `FILLET_SCENARIO=supports` only snap-off supports: starting, picking, typing, exporting and undoing them (Automation+Supports.swift).
 @MainActor
 enum DebugAutomation {
     static var isEnabled: Bool { ProcessInfo.processInfo.environment["FILLET_AUTOMATION"] != nil }
@@ -68,8 +69,9 @@ enum DebugAutomation {
         ProcessInfo.processInfo.environment["FILLET_ORIENTATION"] == "landscape" ? CGSize(width: 1366, height: 1024) : nil
     }
 
-    /// Time each step holds still for an external `simctl io screenshot`.
-    static let iPadScreenshotPause: Duration = .seconds(3)
+    /// Time each step holds still for an external `simctl io screenshot`: 3 seconds, or more with
+    /// `FILLET_SNAPSHOT_PAUSE=6` when a busy Mac takes them slowly.
+    static let iPadScreenshotPause: Duration = .seconds(ProcessInfo.processInfo.environment["FILLET_SNAPSHOT_PAUSE"].flatMap(Double.init) ?? 3)
     #endif
 
     private static var ran = false
@@ -118,6 +120,11 @@ enum DebugAutomation {
         }
         if ProcessInfo.processInfo.environment["FILLET_SCENARIO"] == "selection" {
             await selectionScenario(session)
+            finish()
+            return
+        }
+        if ProcessInfo.processInfo.environment["FILLET_SCENARIO"] == "supports" {
+            await supportsScenario(session)
             finish()
             return
         }
