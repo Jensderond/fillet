@@ -24,6 +24,9 @@ struct HoleToolTests {
             "diameter": 6, "through_all": true, "name": "Bolt holes",
         ])
         #expect(r["step"]?["type"] == "hole")
+        // The hole counts as the body's last change, so the result shows the drilled body.
+        #expect(r["changed_bodies"]?.array?.first?["name"] == "Base")
+        #expect(try await c.ok("get_design")["bodies"]?.array?.first?["last_changed_by"] == "Bolt holes")
         #expect(r["face_plane"]?["normal"]?.array?[2].number == 1)
         let centers = try #require(r["hole_centers"]?.array)
         #expect(centers.count == 2)

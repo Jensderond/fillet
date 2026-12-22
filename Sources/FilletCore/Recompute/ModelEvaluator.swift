@@ -513,6 +513,7 @@ public actor ModelEvaluator {
         state.references[feature.id] = [found]
         let d = try h.drilling(on: plane, using: ev)
         state.bodies[index].shape = try body.shape.drilled(at: d.centers, direction: d.direction, d.spec)
+        state.bodies[index].lastFeature = feature.id
         state.recipes[feature.id] = .holes(body: face.body, centers: d.centers, direction: d.direction, spec: d.spec)
     }
 
