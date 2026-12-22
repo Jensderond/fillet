@@ -113,6 +113,9 @@ struct SplashRenderer {
     /// out start a little later, so the sheet rules itself from the middle.
     func drawGrid(in context: GraphicsContext) {
         let step = layout.gridStep
+        // The launch scene's title card can leave no room for a moment, as when the iPad turns
+        // while a design opens: no drawing, no grid.
+        guard step >= 1 else { return }
         let c = layout.drawingCenter
         let size = layout.size
         let reachX = max(c.x, size.width - c.x), reachY = max(c.y, size.height - c.y)
