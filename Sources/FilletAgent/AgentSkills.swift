@@ -15,7 +15,8 @@ public struct AgentSkill: Sendable, Identifiable {
     /// In reading order; the first is where to start.
     public static let all: [AgentSkill] = [
         PackageResources.start_md, PackageResources.modeling_md, PackageResources.organic_shapes_md,
-        PackageResources.fits_and_fasteners_md, PackageResources.printing_md, PackageResources.fixing_failures_md,
+        PackageResources.fits_and_fasteners_md, PackageResources.printing_md, PackageResources.supports_md,
+        PackageResources.fixing_failures_md,
     ].map { AgentSkill(file: String(decoding: $0, as: UTF8.self)) }
 
     public static func named(_ name: String) throws -> AgentSkill {

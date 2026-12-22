@@ -96,6 +96,7 @@ Each step prints one line, also inside a loop:
 ## Before you hand it over
 
 - `check_print` says `watertight: true` and `fits_on_bed: true`.
+- Nothing hangs in the air: turn the part, add a chamfer, or stand fins under what's left. `fillet skills supports` shows how.
 - Every parameter still works when you change it a little both ways. `fillet skills modeling` shows how to build for that.
 - You looked at a render from at least two sides, and at a `section` cut if parts fit together.
 - You exported what the user needs: `fillet.export({ format: "3mf", path: "part.3mf" })`.

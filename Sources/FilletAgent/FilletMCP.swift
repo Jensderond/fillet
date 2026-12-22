@@ -35,7 +35,7 @@ public enum FilletMCP {
         and each tool call that changes the design is one step they can undo.
 
         GUIDES: get_skill returns short guides with working examples: modeling (planes, picking faces and edges), \
-        organic-shapes, fits-and-fasteners, printing and fixing-failures. Read the ones that fit the part before you start. \
+        organic-shapes, fits-and-fasteners, printing, supports and fixing-failures. Read the ones that fit the part before you start. \
         If you can run commands on the user's Mac, get_skill "start" shows how to build with scripts instead, which \
         takes far fewer calls.
 

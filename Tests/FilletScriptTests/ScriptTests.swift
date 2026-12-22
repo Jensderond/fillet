@@ -329,7 +329,7 @@ struct SkillTests {
     }
 
     @Test func everySkillSaysWhatItIsFor() {
-        #expect(AgentSkill.all.map(\.name) == ["start", "modeling", "organic-shapes", "fits-and-fasteners", "printing", "fixing-failures"])
+        #expect(AgentSkill.all.map(\.name) == ["start", "modeling", "organic-shapes", "fits-and-fasteners", "printing", "supports", "fixing-failures"])
         for skill in AgentSkill.all {
             #expect(!skill.description.isEmpty)
             #expect(skill.text.hasPrefix("# "))
@@ -349,17 +349,23 @@ struct SkillTests {
         if let failure = await b.failure(inFolder) { Issue.record("\(skill): \(failure)\n\(code)") }
         let model = await b.workspace.evaluated()
         #expect(!model.bodies.isEmpty)
-        for body in model.bodies { #expect(body.shape.isValid && body.shape.solidCount == 1, "\(skill)") }
+        // Fins are one body of many solids.
+        for body in model.bodies { #expect(body.shape.isValid && (body.isSupport || body.shape.solidCount == 1), "\(skill)") }
     }
 
     /// Tools named in the text exist, so the guides don't outlive a renamed tool.
     @Test func toolsNamedInSkillsExist() async throws {
         let b = try await Bench()
-        let names = Set(try await Toolbox(LocalToolCaller(b.server)).tools.map(\.name) + ["save_design", "open_design"])
+        let tools = try await Toolbox(LocalToolCaller(b.server)).tools
+        let names = Set(tools.map(\.name) + ["save_design", "open_design"])
+        // The guides also name some arguments, and keys of answers.
+        let words = names.union(tools.first { $0.name == "supports" }?.inputSchema["properties"]?.object?.keys.map { $0 } ?? [])
+            .union(["remove_faces", "to_face", "tangent_chain", "created_by", "chain_of", "loop_of_face", "fits_on_bed", "overhang_area_mm2",
+                    "open_overhang_area_mm2", "lowest_z", "pla_grams", "tallest_mm", "unsupported_area_mm2", "left_out", "carried_by"])
         for skill in AgentSkill.all {
             for match in skill.text.matches(of: /fillet\.([a-z_]+)\(/) { #expect(names.contains(String(match.1)), "\(skill.name): \(match.1)") }
-            for match in skill.text.matches(of: /`([a-z]+(?:_[a-z]+)+)`/) where !["remove_faces", "to_face", "tangent_chain", "created_by", "chain_of", "loop_of_face", "fits_on_bed", "overhang_area_mm2", "lowest_z", "allow_failures", "pla_grams"].contains(String(match.1)) {
-                #expect(names.contains(String(match.1)), "\(skill.name): \(match.1)")
+            for match in skill.text.matches(of: /`([a-z]+(?:_[a-z0-9]+)+)`/) {
+                #expect(words.contains(String(match.1)), "\(skill.name): \(match.1)")
             }
         }
     }
