@@ -29,7 +29,8 @@ done
 # Setup: the four docs simulators (12.9" iPad Pro, 6th generation, newest iOS), each warmed up
 # with one run: on a just-made simulator the document browser can't open files for a while.
 if [ $setup = 1 ]; then
-    RUNTIME=$(xcrun simctl list runtimes available | grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]+' | sort -V | tail -1)
+    # Only the general runtimes: some are for one device (iOS-27-2-iPhone19-4).
+    RUNTIME=$(xcrun simctl list runtimes available | grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]+$' | sort -V | tail -1)
     for n in 1 2 3 4; do
         if ! xcrun simctl list devices available | grep -qF "    Fillet Docs $n ("; then
             echo "Fillet Docs $n: $(xcrun simctl create "Fillet Docs $n" com.apple.CoreSimulator.SimDeviceType.iPad-Pro-12-9-inch-6th-generation-8GB "$RUNTIME")"
