@@ -263,8 +263,8 @@ struct FilletTools {
     private var checkPrint: MCPTool {
         MCPTool(
             name: "check_print", title: "Check printability",
-            description: "Print check for the visible bodies (or just `bodies`) on the selected printer: fits on the bed, size, overhang area beyond the angle and the faces it is on (largest first: where, and how steep), watertightness (open and non-manifold edge counts), PLA grams if printed solid. With a Supports step, `carried_by` marks the faces its fins hold up; they come last, and open_overhang_area_mm2 leaves them out.",
-            inputSchema: Self.object(["overhang_angle": Self.number("Overhang threshold in degrees from vertical (default 45)"),
+            description: "Print check for the visible bodies (or just `bodies`) on the selected printer: fits on the bed, size, overhang area beyond the angle and the faces it is on (largest first: where, and how steep), watertightness (open and non-manifold edge counts), PLA grams if printed solid. With a Supports step, open_overhang_area_mm2 is what nothing holds up: `carried_by` marks the faces its fins carry, listed last, and what the step left out because it prints anyway isn't counted (get_feature lists it).",
+            inputSchema: Self.object(["overhang_angle": Self.number("Overhang threshold in degrees from vertical (default 45, or the angle of the Supports step that looked at these bodies)"),
                                       "bodies": Self.outputBodies]),
             readOnly: true
         ) { args in
@@ -272,7 +272,7 @@ struct FilletTools {
             let model = await ws.evaluated()
             let bodies = try Self.outputBodies(Args(args), ws, model)
             return .json(Report.printCheck(bodies, Resolver(document: ws.document, model: model),
-                                           angle: Args(args).double("overhang_angle") ?? 45))
+                                           angle: Args(args).double("overhang_angle")))
         }
     }
 

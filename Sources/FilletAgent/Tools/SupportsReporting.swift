@@ -5,6 +5,9 @@ import Foundation
 extension Report {
     /// The most overhangs listed; raised lettering alone can have hundreds.
     private static let maxOverhangs = 20
+    /// Overhangs up to this many mm² are counted together: they print whatever is under them, and a
+    /// figure has over a hundred, where two round bodies meet.
+    private static let speck = 4.0
     /// The most face indices listed per overhang.
     private static let maxFaces = 12
 
@@ -18,11 +21,24 @@ extension Report {
             "tallest_mm": .rounded(report.tallest, 1), "carried_area_mm2": .rounded(area(carried), 1),
             "unsupported_area_mm2": .rounded(area(report.unsupported), 1),
         ]
-        if report.footTeeth > 0 { out["foot_teeth"] = .number(Double(report.footTeeth)) }
         guard listing else { return .object(out) }
-        let regions = report.regions.sorted { ($0.need.rawValue, $1.area) < ($1.need.rawValue, $0.area) }
+        if report.footTeeth > 0 { out["foot_teeth"] = .number(Double(report.footTeeth)) }
+        // What `direction` and `foot` would change.
+        if !report.directions.isEmpty {
+            out["directions"] = report.directions.count > 4 ? .string("\(report.directions.count) directions, a star")
+                : .array(report.directions.map { .rounded($0, 1) })
+        }
+        if let feet = report.footWidths {
+            out["foot_mm"] = feet.upperBound - feet.lowerBound < 0.05 ? .rounded(feet.lowerBound, 1)
+                : [.rounded(feet.lowerBound, 1), .rounded(feet.upperBound, 1)]
+        }
+        let regions = report.regions.filter { $0.area > speck }.sorted { ($0.need.rawValue, $1.area) < ($1.need.rawValue, $0.area) }
         out["overhangs"] = .array(regions.prefix(maxOverhangs).map { overhang($0, r) })
-        if regions.count > maxOverhangs { out["overhangs_note"] = .string("\(maxOverhangs) of \(regions.count): the ones without support first") }
+        var more: [String] = []
+        if regions.count > maxOverhangs { more.append("\(maxOverhangs) of \(regions.count), the ones without support first") }
+        let specks = report.regions.filter { $0.area <= speck }
+        if !specks.isEmpty { more.append("not listed: \(specks.count) of at most \(Int(speck)) mm², \(Expr((area(specks) * 10).rounded() / 10)) mm² together") }
+        if !more.isEmpty { out["overhangs_note"] = .string(more.joined(separator: "; ")) }
         return .object(out)
     }
 
@@ -39,24 +55,19 @@ extension Report {
             o["fins"] = 0
             o["left_out"] = .string(reason.text)
             o["prints_without_fins"] = .bool(reason.printsWithout)
-            if let advice = reason.advice { o["try"] = .string(advice) }
+            // A round underside that starts on the bed is close to it at first.
+            let bed = r.parts.compactMap { $0.shape.bounds?.min.z }.min() ?? 0
+            if let advice = reason == .tooLow && region.lowest < bed + 0.3 ? "a flat or a 45° chamfer where it leaves the bed" : reason.advice {
+                o["try"] = .string(advice)
+            }
         }
         return .object(o)
     }
 
-    /// Why a Supports step made no fins, unless it says so itself.
+    /// Why a Supports step made no fins, unless its own warnings do.
     static func withoutFins(_ step: Feature, _ model: EvaluatedModel) -> String? {
-        guard case .supports(let s) = step.kind, let report = model.supports[step.id], report.fins == 0,
-              model.stepWarnings[step.id, default: []].isEmpty else { return nil }
-        let reason: String
-        if report.regions.isEmpty {
-            reason = "\(s.faces.isEmpty ? "no surface" : "nothing on its faces") leans out more than its angle (\(s.angle)\(Double(s.angle.source) == nil ? "" : "°") from vertical)"
-        } else if report.unsupported.isEmpty {
-            reason = "the overhangs it found print without them"
-        } else {
-            reason = "the overhangs it found leave no room for one (see `supports`)"
-        }
-        return "“\(step.name)” made no fins: \(reason)."
+        guard let report = model.supports[step.id], report.fins == 0, model.stepWarnings[step.id, default: []].isEmpty else { return nil }
+        return "“\(step.name)” made no fins: the overhangs it found " + (report.unsupported.isEmpty ? "print without them." : "have no room for one (see `supports`).")
     }
 }
 
