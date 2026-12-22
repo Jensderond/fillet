@@ -305,7 +305,7 @@ extension DesignSession {
 
     func startEdgeFeature(fillet: Bool) {
         let edges = selectedEdges
-        let body = edges.first?.0 ?? selectedBodies.first ?? model.bodies.last?.ref
+        let body = edges.first?.0 ?? selectedBodies.first ?? newestBody
         guard let body else { message = "Create a body first"; return }
         let refs = edges.filter { $0.0 == body }.compactMap { model.edgeRef(body: $0.0, edge: $0.1) }
         // Tangent chain on, as in Fusion: one tap picks the whole run of smoothly joined edges.
@@ -316,7 +316,7 @@ extension DesignSession {
 
     func startShell() {
         let faces = selectedFaces
-        guard let body = faces.first?.0 ?? selectedBodies.first ?? model.bodies.last?.ref else {
+        guard let body = faces.first?.0 ?? selectedBodies.first ?? newestBody else {
             message = "Create a body first"; return
         }
         let refs = faces.filter { $0.0 == body }.compactMap { model.faceRef(body: $0.0, face: $0.1) }
@@ -337,7 +337,7 @@ extension DesignSession {
 
     func startCombine() {
         let bodies = selectedBodies
-        guard let target = bodies.first ?? model.bodies.first?.ref else { message = "Create two bodies first"; return }
+        guard let target = bodies.first ?? model.bodies.first(where: { !$0.isSupport })?.ref else { message = "Create two bodies first"; return }
         selection = []
         beginNewFeature(Feature(name: nextName("Combine"), .combine(Combine(target: target, tools: Array(bodies.dropFirst())))))
     }
@@ -350,7 +350,7 @@ extension DesignSession {
     }
 
     func startMirror() {
-        let bodies = selectedBodies.isEmpty ? model.bodies.suffix(1).map(\.ref) : selectedBodies
+        let bodies = selectedBodies.isEmpty ? [newestBody].compactMap(\.self) : selectedBodies
         guard !bodies.isEmpty else { message = "Create a body first"; return }
         selection = []
         beginNewFeature(Feature(name: nextName("Mirror"), .mirror(Mirror(bodies: bodies, plane: .standard(.yz, offset: 0)))))
@@ -358,7 +358,7 @@ extension DesignSession {
 
     /// A body pattern of the selected bodies (or the newest body).
     func startPattern() {
-        let bodies = selectedBodies.isEmpty ? model.bodies.suffix(1).map(\.ref) : selectedBodies
+        let bodies = selectedBodies.isEmpty ? [newestBody].compactMap(\.self) : selectedBodies
         guard !bodies.isEmpty else { message = "Create a body first"; return }
         selection = []
         beginNewFeature(Feature(name: nextName("Pattern"), .pattern(Pattern(

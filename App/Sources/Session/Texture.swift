@@ -27,7 +27,7 @@ extension DesignSession {
     /// never its bed face or top. When it has none (a flat plate), on every face but the bed face.
     func startTexture(_ pattern: TexturePatternID? = nil) {
         let faces = selectedFaces
-        guard let body = faces.first?.0 ?? selectedBodies.first ?? model.bodies.last?.ref else {
+        guard let body = faces.first?.0 ?? selectedBodies.first ?? newestBody else {
             message = "Create a body first"; return
         }
         var refs = faces.filter { $0.0 == body }.compactMap { model.faceRef(body: $0.0, face: $0.1) }

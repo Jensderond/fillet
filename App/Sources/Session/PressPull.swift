@@ -23,7 +23,7 @@ extension DesignSession {
     /// A Press Pull of the picked faces of one body (the first face's), or of no faces yet.
     func startPressPullFaces() {
         let faces = selectedFaces
-        guard let body = faces.first?.0 ?? selectedBodies.first ?? model.bodies.last?.ref else {
+        guard let body = faces.first?.0 ?? selectedBodies.first ?? newestBody else {
             message = "Create a body first"; return
         }
         let refs = faces.filter { $0.0 == body }.compactMap { model.faceRef(body: $0.0, face: $0.1) }

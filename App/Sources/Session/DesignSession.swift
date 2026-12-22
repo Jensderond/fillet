@@ -474,6 +474,9 @@ final class DesignSession {
         return "\(base) \(n)"
     }
 
+    /// The newest body that isn't fins: where a tool starts with nothing picked.
+    var newestBody: BodyRef? { model.bodies.last { !$0.isSupport }?.ref }
+
     var selectedBodies: [BodyRef] {
         var result: [BodyRef] = []
         for s in selection {
