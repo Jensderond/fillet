@@ -34,7 +34,7 @@ public enum DesignRendering {
             scene.bodies.append(SceneBody(
                 id: body.ref.feature, mesh: model.meshes[body.ref] ?? .empty,
                 version: body.displayVersion,
-                color: document.bodyColors[body.ref].flatMap(ViewportColor.init(hexString:)),
+                color: body.displayColor(in: document).flatMap(ViewportColor.init(hexString:)),
                 visible: !options.hidden.contains(body.ref),
                 highlight: options.highlightBodies.contains(body.ref) ? .selected : .none))
         }
@@ -103,6 +103,17 @@ public enum DesignRendering {
 }
 
 extension EvaluatedBody {
+    /// What fins are drawn in until the user gives them another colour: the green slicers draw
+    /// supports in, chalky like the part's own grey-blue, and none of the viewport's blue (picked),
+    /// orange (active) or red (overhang, cut).
+    public static let supportColor = "#8FC7A3"
+
+    /// The colour to draw the body in, `#RRGGBB`: the one it was given, or the fins' own. Nil: the
+    /// viewport's default.
+    public func displayColor(in document: Document) -> String? {
+        document.bodyColors[ref] ?? (isSupport ? Self.supportColor : nil)
+    }
+
     /// What a viewport keys this body's GPU buffers and picking on (`SceneBody.version`): its
     /// shape, plus its textures, since a texture step changes the shown mesh without changing the
     /// shape. Keyed on the shape alone, a new dot profile kept the old mesh on screen: the relief
