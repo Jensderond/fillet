@@ -30,8 +30,7 @@ struct SupportsInspector: View {
         }
         // A step that failed or found nothing says so in the header; there is nothing to sum up then.
         if updating || report?.regions.isEmpty == false {
-            SupportsSummary(report: report, grams: session.finGrams(of: session.editing?.feature), updating: updating,
-                            shown: session.shownOverhangs, show: session.show)
+            SupportsSummary(report: report, updating: updating, shown: session.shownOverhangs, show: session.show)
                 .onScrollVisibilityChange(threshold: 0.3) { showsSummary = $0 }
         }
         overhangs(s, updating: updating)
@@ -64,7 +63,13 @@ struct SupportsInspector: View {
             .buttonStyle(SecondaryButtonStyle())
         }
         Hint("The fins print with the part, so slice it with the slicer's own supports off.", symbol: "printer")
-        Hint("After printing, rock each fin sideways until its teeth let go.", symbol: "arrow.left.and.right")
+        if report?.hasTiedFins == true {
+            Hint("Tall fins are tied together. Start with the outer one: pull its foot outward until its ties let go.", symbol: "arrow.left.to.line")
+        }
+        if report?.hasTiedFins != true || report?.hasLooseFins == true {
+            Hint("After printing, rock \(report?.hasTiedFins == true ? "the other fins" : "each fin") sideways until \(report?.hasTiedFins == true ? "their" : "its") teeth let go.",
+                 symbol: "arrow.left.and.right")
+        }
     }
 
     // MARK: Overhangs
@@ -251,8 +256,6 @@ private extension SupportsValue {
 private struct SupportsSummary: View {
     /// Nil until the first recompute.
     let report: SupportsReport?
-    /// Weight of the fins.
-    let grams: Double?
     let updating: Bool
     /// The overhangs pointed out on the part now, and how to point some out.
     let shown: [SupportsReport.Region]
@@ -279,6 +282,6 @@ private struct SupportsSummary: View {
     private func detail(_ r: SupportsReport) -> String {
         guard r.fins > 0 else { return r.needingFins == 0 ? "It prints without them" : "Nothing holds the overhangs up" }
         func number(_ v: Double) -> String { ExprField.format((v * 10).rounded() / 10) }
-        return "Adds \(number(grams ?? 0)) g. \(r.teeth + r.footTeeth) teeth, tallest \(Int(r.tallest.rounded())) mm"
+        return "Adds \(number(r.grams())) g. \(r.teeth + r.footTeeth) teeth, tallest \(Int(r.tallest.rounded())) mm"
     }
 }

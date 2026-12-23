@@ -93,6 +93,8 @@ struct OverhangList: View {
         if let problem = row.problem { return problem }
         guard row.isOn else { return "Left without fins" }
         guard let fins = row.fins else { return updating ? "Updating…" : "" }
-        return "\(fins) \(fins == 1 ? "fin" : "fins")"
+        guard let report = session.supportsReport(session.editing?.feature), fins > 0 else { return "\(fins) fins" }
+        let grams = report.grams(of: Set(row.made.flatMap(\.pieces)))
+        return "\(fins) \(fins == 1 ? "fin" : "fins"), \(ExprField.format((grams * 10).rounded() / 10)) g"
     }
 }

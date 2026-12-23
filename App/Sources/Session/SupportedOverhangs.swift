@@ -2,7 +2,6 @@ import FilletCore
 import FilletKernel
 import FilletViewport
 import Foundation
-import simd
 
 /// One overhang in the open Supports step's list.
 struct SupportedOverhang: Identifiable, Equatable {
@@ -13,6 +12,8 @@ struct SupportedOverhang: Identifiable, Equatable {
     var region: SupportsReport.Region
     /// The step looks after it.
     var isOn: Bool
+    /// What the step made of it: with only some of its faces picked it may be in pieces.
+    var made: [SupportsReport.Region] = []
     /// Fins under it; nil while it is off, or not made yet.
     var fins: Int?
     /// Why it has none although the step looks after it.
@@ -79,7 +80,7 @@ extension DesignSession {
         let names = overhangNames(regions)
         let picked = pickedSupportFaces(s)
         let isCurrent = !isEditedSupportsUpdating
-        /// The listed overhang a piece in the report is of: with only some faces picked it may be in pieces.
+        /// The listed overhang that one in the report is, or is a part of.
         func whole(_ piece: SupportsReport.Region) -> Int? {
             regions.indices.filter { regions[$0].body == piece.body && !Set(regions[$0].faces).isDisjoint(with: piece.faces) }
                 .min { regions[$0].center.distance(to: piece.center) < regions[$1].center.distance(to: piece.center) }
@@ -89,10 +90,10 @@ extension DesignSession {
             let isOn = s.faces.isEmpty || picked[region.body].map { !$0.isDisjoint(with: region.faces) } == true
             var row = SupportedOverhang(id: i, name: names[i], region: region, isOn: isOn)
             guard isOn, isCurrent, report != nil else { return row }
-            let pieces = made[i] ?? []
-            let fins = pieces.reduce(0) { if case .carried(let n) = $1.outcome { $0 + n } else { $0 } }
+            row.made = made[i] ?? []
+            let fins = row.made.reduce(0) { if case .carried(let n) = $1.outcome { $0 + n } else { $0 } }
             row.fins = fins
-            if fins == 0, case .leftOut(let reason)? = pieces.first?.outcome { row.problem = reason.text.sentence }
+            if fins == 0, case .leftOut(let reason)? = row.made.first?.outcome { row.problem = reason.text.sentence }
             return row
         }.sorted { ($0.problem == nil ? 1 : 0, $0.region.lowest, $0.id) < ($1.problem == nil ? 1 : 0, $1.region.lowest, $1.id) }
     }
@@ -161,8 +162,10 @@ extension DesignSession {
         let body = BodyRef(bodyID), rows = supportedOverhangs
         if model.body(body)?.isSupport == true {
             guard body.feature == editing?.feature else { message = "These fins are from another step. Edit that one to change them."; return }
-            guard let point = hit?.point, let row = overhang(over: point, among: rows.filter(\.isOn)) else { return }
-            setSupported([row], false)
+            // Fins that are tied together go together, with all they hold.
+            guard let report = supportsReport(body.feature), let piece = report.piece(ofFace: index) else { return }
+            let held = report.regions(heldBy: piece).map { report.regions[$0] }
+            setSupported(rows.filter { $0.isOn && !Set($0.made).isDisjoint(with: held) }, false)
         } else if let row = overhang(on: body, displayedFace: index, near: hit?.point, among: rows) {
             setSupported([row], !row.isOn)
         } else if let reason = supportsRefusal(body: body, displayedFace: index) {
@@ -181,40 +184,6 @@ extension DesignSession {
         let own = rows.filter { $0.region.body == body && $0.region.faces.contains(i) }
         guard let point else { return own.first }
         return own.min { $0.region.center.distance(to: point) < $1.region.center.distance(to: point) }
-    }
-
-    /// The overhang a fin holds: the one right above `point` on it, or else the nearest seen from above.
-    func overhang(over point: Vec3, among rows: [SupportedOverhang]) -> SupportedOverhang? {
-        let p = SIMD2(point.x, point.y)
-        func distance(_ row: SupportedOverhang) -> Double {
-            guard let shown = model.body(row.region.body)?.shape, let before = model.bodyBefore(row.region.body)?.shape,
-                let mesh = model.meshes[row.region.body]
-            else { return .infinity }
-            let faces = shown === before ? Set(row.region.faces)
-                : Set(row.region.faces.compactMap { ReferenceResolver.resolve(FaceSignature(before.faceInfo($0)), in: shown.faceInfos) })
-            var nearest = Double.infinity
-            for (t, face) in mesh.triangleFaces.enumerated() where faces.contains(Int(face)) {
-                let corners = (0..<3).map { SIMD3<Double>(mesh.positions[Int(mesh.indices[3 * t + $0])]) }
-                // A fin reaches up to what it holds, so what is below the tap isn't it.
-                guard max(corners[0].z, corners[1].z, corners[2].z) > point.z - 0.5 else { continue }
-                nearest = min(nearest, Self.distance(p, corners.map { SIMD2($0.x, $0.y) }))
-                if nearest == 0 { return 0 }
-            }
-            return nearest
-        }
-        return rows.map { (row: $0, distance: distance($0)) }.filter { $0.distance.isFinite }
-            .min { ($0.distance, $0.row.region.lowest) < ($1.distance, $1.row.region.lowest) }?.row
-    }
-
-    /// How far `p` is from a triangle in the plane; 0 inside it.
-    private static func distance(_ p: SIMD2<Double>, _ c: [SIMD2<Double>]) -> Double {
-        func side(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> Double { (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) }
-        let s = [side(c[0], c[1]), side(c[1], c[2]), side(c[2], c[0])]
-        if s.allSatisfy({ $0 >= 0 }) || s.allSatisfy({ $0 <= 0 }) { return 0 }
-        return [(c[0], c[1]), (c[1], c[2]), (c[2], c[0])].map { a, b in
-            let d = b - a, t = min(max(simd_dot(p - a, d) / max(simd_length_squared(d), 1e-12), 0), 1)
-            return simd_distance(p, a + d * t)
-        }.min() ?? .infinity
     }
 
     /// A selection box adds the overhangs in it; with ⌘ it takes them away when all have fins.

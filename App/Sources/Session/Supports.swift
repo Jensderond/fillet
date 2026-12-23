@@ -19,12 +19,6 @@ private enum OverhangFaceCache {
     static var faces: [BodyRef: (shape: Shape, angle: Double, bed: Double, faces: Set<Int>)] = [:]
 }
 
-/// The fins weighed last, kept because the inspector asks on every redraw.
-@MainActor
-private enum FinWeightCache {
-    static var last: (shape: Shape, grams: Double)?
-}
-
 /// What the viewport marks for the open step, kept while the step, its report and the bodies stay
 /// the same: the scene is rebuilt far more often than that, and finding every face again and the
 /// edges around it takes a while on a part with many.
@@ -63,13 +57,6 @@ extension DesignSession {
     /// The step's overhang angle in degrees.
     func supportsLean(_ s: Supports) -> Double {
         (try? model.parameters.evaluator.angleDegrees(s.angle)) ?? Self.supportsAngle
-    }
-
-    /// What the fins of a Supports step weigh in PLA, printed solid as fins this thin are.
-    func finGrams(of step: UUID?) -> Double? {
-        guard let step, let body = model.body(BodyRef(step)), let mesh = model.meshes[body.ref] else { return nil }
-        if FinWeightCache.last?.shape !== body.shape { FinWeightCache.last = (body.shape, mesh.enclosedVolume / 1000 * Material.pla.density) }
-        return FinWeightCache.last?.grams
     }
 
     /// The step's warnings for the inspector, which has the overhangs without fins in its list.
@@ -243,6 +230,16 @@ extension SupportsReport {
     var needingFins: Int { regions.count(where: \.needsFins) }
 
     var carried: Int { regions.count { if case .carried = $0.outcome { true } else { false } } }
+
+    /// What pieces weigh in PLA, printed solid as fins this thin are. All of them when nil.
+    func grams(of pieces: Set<Int>? = nil) -> Double {
+        let volume = pieces.map { $0.reduce(0) { $0 + (self.pieces.indices.contains($1) ? self.pieces[$1].volume : 0) } } ?? self.volume
+        return volume / 1000 * Material.pla.density
+    }
+
+    /// Fins too thin to stand alone are tied to the ones beside them, and come off differently.
+    var hasTiedFins: Bool { pieces.contains { $0.fins > 1 } }
+    var hasLooseFins: Bool { pieces.contains { $0.fins == 1 } }
 
     /// "9 fins".
     var finCount: String { "\(fins) \(fins == 1 ? "fin" : "fins")" }
