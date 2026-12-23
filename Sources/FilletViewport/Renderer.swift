@@ -738,6 +738,10 @@ public final class ViewportRenderer: NSObject {
         if let o = scene.overhang {
             u.overhangColor = SIMD4(SIMD3(o.color.linear.x, o.color.linear.y, o.color.linear.z), 0.85)
             u.overhang = SIMD4(1, Float(sin(o.thresholdDegrees * .pi / 180)), Float(o.bedZ), 0)
+            if let gentle = o.gentleUpTo, gentle > o.thresholdDegrees {
+                let c = o.gentleColor.linear
+                u.overhangGentle = SIMD4(c.x, c.y, c.z, Float(sin(min(gentle, 90) * .pi / 180)))
+            }
         }
         if let lean = scene.pickedLean { u.overhang.w = Float(sin(max(0.1, min(lean, 90)) * .pi / 180)) }
         u.misc = SIMD4(0.0008, Float(cam.distance * 0.0008), pal.rim, pal.specular)

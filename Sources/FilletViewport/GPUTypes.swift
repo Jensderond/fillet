@@ -21,6 +21,7 @@ struct FrameUniforms {
     var hover = SIMD4<Float>()
     var overhangColor = SIMD4<Float>()
     var overhang = SIMD4<Float>()
+    var overhangGentle = SIMD4<Float>()
     var misc = SIMD4<Float>()
     var section = SIMD4<Float>()
     var sectionColor = SIMD4<Float>()

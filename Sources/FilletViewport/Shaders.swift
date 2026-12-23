@@ -25,6 +25,7 @@ struct FrameUniforms {
     float4 hover;        // hovered-face fill, a = amount
     float4 overhangColor;
     float4 overhang;     // x enabled, y sin(threshold), z bed z, w = sin(lean) past which picked faces show picked (0 = all over)
+    float4 overhangGentle; // rgb of a gentle overhang, w = sin(angle) up to which it is one (0 = none are)
     float4 misc;         // x line pull (perspective fraction), y line pull (ortho world units), z rim strength, w specular
     float4 section;      // section cut: xyz unit normal, w = -dot(normal, origin); all zero = none
     float4 sectionColor; // inside of cut bodies, a = how much it replaces the body colour
@@ -153,10 +154,18 @@ fragment float4 mesh_fragment(MeshOut in [[stage_in]], bool front [[front_facing
     }
     else if (st == 1u) base = mix(base, U.hover.rgb, U.hover.a);
     float oh = (in.overhang > 0.0 && !untinted && in.worldPos.z > U.overhang.z + 0.01) ? in.overhang : 0.0;
-    base = mix(base, U.overhangColor.rgb, oh * U.overhangColor.a);
+    float3 ohColor = U.overhangColor.rgb;
+    if (U.overhangGentle.w > 0.0) {
+        float steep = smoothstep(U.overhangGentle.w, U.overhangGentle.w + 0.008, -normalize(in.worldNormal).z);
+        ohColor = mix(U.overhangGentle.rgb, ohColor, steep);
+        oh *= mix(0.7, 1.0, steep);
+    }
+    // A picked one is picked first of all, in blue that reads as clearly as the tint around it.
+    if (st == 2u) { ohColor = U.accent.rgb; }
+    base = mix(base, ohColor, oh * U.overhangColor.a);
     float3 c = (D.flags & 2u) != 0u ? base : shade(base, normalize(in.worldNormal), in.worldPos, U);
     // Overhangs face down into the shadowed hemisphere; add a little emission so they read clearly.
-    c += U.overhangColor.rgb * oh * 0.22;
+    c += ohColor * oh * 0.22;
     if (faded && D.fade > 0.0) {
         // Out of date: greyer, and veiled towards the background (lighter on a light one, darker
         // on a dark one). The relief keeps some of its shading, so it still reads as the part.

@@ -223,6 +223,10 @@ public struct BuildPlate: Hashable, Codable, Sendable {
 public struct OverhangStyle: Hashable, Sendable {
     /// Overhang angle from vertical in degrees (45 = common FDM limit).
     public var thresholdDegrees: Double
+    /// Up to this angle a surface is tinted in `gentleColor`: steep enough to look at, but no alarm.
+    /// Nil: everything past the threshold has `color`.
+    public var gentleUpTo: Double?
+    public var gentleColor = ViewportColor(hex: 0xF0B429)
     /// Triangles lying on this height (the bed) are never tinted.
     public var bedZ: Double
     public var color: ViewportColor

@@ -135,7 +135,7 @@ struct MeshTests {
         #expect(MemoryLayout<LineStyle>.stride == 32)
         #expect(MemoryLayout<LineDraw>.stride == 64 + 6 * 32 + 16)
         #expect(MemoryLayout<MeshDraw>.stride == 112)
-        #expect(MemoryLayout<FrameUniforms>.stride == 3 * 64 + 17 * 16)
+        #expect(MemoryLayout<FrameUniforms>.stride == 3 * 64 + 18 * 16)
         #expect(MemoryLayout<GridDraw>.stride == 12 * 16)
         #expect(MemoryLayout<PointDraw>.stride == 5 * 48)
         #expect(MemoryLayout<HullDraw>.stride == 32)
@@ -227,6 +227,27 @@ struct RendererTests {
         scene.selection = [.face(body: id, index: Int(bottom))]
         let picked = try below()
         #expect(picked.z - picked.x > plain.z - plain.x + 20)
+    }
+
+    /// A picked underside stays blue with the tint on, and a gentle overhang isn't red.
+    @Test func overhangTintYieldsToAPickAndTellsGentleApart() throws {
+        let id = UUID()
+        let cam = Camera(target: Vec3(0, 0, 20), distance: 150).viewing(.bottom)
+        let mesh = DemoMeshes.box(min: [-10, -10, 10], max: [10, 10, 30])
+        var scene = ViewportScene(bodies: [SceneBody(id: id, mesh: mesh)], showsGroundGrid: false)
+        let below = { pixel(try #require(self.renderer.snapshot(scene: scene, camera: cam, size: CGSize(width: 100, height: 100), scale: 1)),
+                            x: 56, y: 44) }
+        let plain = try below()
+        scene.overhang = OverhangStyle(thresholdDegrees: 45)
+        let red = try below()
+        scene.overhang?.gentleUpTo = 90  // a flat ceiling counts as gentle here
+        let amber = try below()
+        #expect(red.x - red.y > amber.x - amber.y + 40 && amber.x - amber.z > plain.x - plain.z + 40)
+        scene.overhang?.gentleUpTo = 60
+        #expect(try below() == red)
+        scene.selection = Set(mesh.triangleFaces.map { .face(body: id, index: Int($0)) })
+        let picked = try below()
+        #expect(picked.z > picked.x + 20)
     }
 
     @Test func meshUploadsAreCached() throws {
