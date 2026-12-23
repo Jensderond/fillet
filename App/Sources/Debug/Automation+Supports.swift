@@ -125,9 +125,9 @@ extension DebugAutomation {
         }
         await settle(session)
         check(report()?.leftOut?.title == "1 left out", "the ledge prints without: \(report()?.leftOut?.reasons ?? "not looked at")")
-        if let left = report()?.leftOut { session.show(left.regions) }
+        if let left = report()?.leftOut { session.show(ShownOverhangs(regions: left.regions)) }
         check(!session.shownOverhangs.isEmpty && !session.edgeHighlights().isEmpty && session.camera.pitch < 0, "and can be found on the part, from below")
-        session.shownOverhangs = []
+        session.shownOverhangs = ShownOverhangs()
 
         session.commitEdit()
         await settle(session)

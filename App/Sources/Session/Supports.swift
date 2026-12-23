@@ -65,10 +65,12 @@ extension DesignSession {
         (try? model.parameters.evaluator.angleDegrees(s.angle)) ?? Self.supportsAngle
     }
 
-    /// The step's warnings for the inspector, which has the overhangs without fins in its list.
+    /// The step's warnings for the inspector, without what the panel says by itself: which overhangs
+    /// have no fins, how much of the others hangs free, and which spots have none.
     func inspectorWarning(for feature: Feature) -> String? {
         guard case .supports = feature.kind else { return model.warning(for: feature) }
         let listed = SupportsReport.LeftOut.allCases.filter { !$0.printsWithout }.map(\.text)
+            + ["still hangs free", "no room for a fin nearby", "no fin, because it couldn't"]
         let rest = model.warnings(for: feature).filter { warning in !listed.contains { warning.contains($0) } }
         return rest.isEmpty ? nil : rest.joined(separator: "\n")
     }
@@ -198,10 +200,15 @@ extension DesignSession {
 
     /// The outlines of one overhang of the step's list, on the bodies as shown.
     func outlines(of region: SupportsReport.Region) -> [EdgeHighlight] {
-        guard let s = editingSupports, let before = model.bodyBefore(region.body)?.shape, let shown = model.body(region.body)?.shape else { return [] }
-        let faces = shown === before ? region.faces
-            : region.faces.compactMap { ReferenceResolver.resolve(FaceSignature(before.faceInfo($0)), in: shown.faceInfos) }
-        return overhangOutlines([region.body: Set(faces)], past: supportsLean(s))
+        guard let s = editingSupports else { return [] }
+        return overhangOutlines([region.body: shownFaces(of: region)], past: supportsLean(s))
+    }
+
+    /// An overhang's faces as they are numbered on its body as shown.
+    func shownFaces(of region: SupportsReport.Region) -> Set<Int> {
+        guard let before = model.bodyBefore(region.body)?.shape, let shown = model.body(region.body)?.shape else { return [] }
+        return Set(shown === before ? region.faces
+            : region.faces.compactMap { ReferenceResolver.resolve(FaceSignature(before.faceInfo($0)), in: shown.faceInfos) })
     }
 
     /// Around faces, given per body as shown, but only where they lean out more than `angle`.
@@ -238,14 +245,22 @@ extension SupportsReport.Region {
     var needsFins: Bool {
         if case .leftOut(let reason) = outcome { !reason.printsWithout } else { true }
     }
+
+    /// It has fins; whether they hold all of it, see ``hangsPartly``.
+    var isCarried: Bool {
+        if case .carried = outcome { true } else { false }
+    }
 }
 
 /// What the step did, in words.
 extension SupportsReport {
     /// The overhangs that need fins, whether they got them or not.
-    var needingFins: Int { regions.count(where: \.needsFins) }
+    var needingFins: Int { regions.count { !$0.isSettled } }
 
-    var carried: Int { regions.count { if case .carried = $0.outcome { true } else { false } } }
+    /// Something that needs fins has none near enough.
+    var isOpen: Bool { regions.contains { $0.hangsPartly || !$0.isSettled && !$0.isCarried } }
+
+    var carried: Int { regions.count(where: \.isCarried) }
 
     /// What pieces weigh in PLA, printed solid as fins this thin are. All of them when nil.
     func grams(of pieces: Set<Int>? = nil) -> Double {
@@ -279,14 +294,23 @@ extension SupportsReport {
     /// "9 fins".
     var finCount: String { "\(fins) \(fins == 1 ? "fin" : "fins")" }
 
-    /// "9 fins carry 2 overhangs".
+    /// "9 fins carry 2 overhangs", and when that isn't all: "9 fins carry 2 of 3 overhangs, 1 in part".
     var headline: String {
-        fins == 0 ? "No fins" : "\(finCount) \(fins == 1 ? "carries" : "carry") \(carried) \(carried == 1 ? "overhang" : "overhangs")"
+        guard fins > 0 else { return "No fins" }
+        let needing = needingFins, partly = regions.count(where: \.hangsPartly)
+        return "\(finCount) \(fins == 1 ? "carries" : "carry") \(carried < needing ? "\(carried) of \(needing)" : "\(carried)") \(max(carried, needing) == 1 ? "overhang" : "overhangs")"
+            + (partly == 0 ? "" : carried == 1 ? ", but not all of it" : ", \(partly) in part")
+    }
+
+    /// What to say of spots without a fin: "2 spots without a fin" and "A fin couldn't stand there".
+    static func text(for spots: [BareSpot]) -> (title: String, reasons: String) {
+        let reasons = [BareSpot.Reason.unsteady, .stuck, .noRoom].filter { reason in spots.contains { $0.reason == reason } }.map(\.text)
+        return ("\(spots.count) \(spots.count == 1 ? "spot" : "spots") without a fin", "A fin " + reasons.joined(separator: ", or "))
     }
 
     /// What got no fins because it prints without, and why: "2 left out" and "They reach out too
-    /// little to need fins, or are narrow enough to bridge". The ones that do need fins are in the step's
-    /// warnings.
+    /// little to need fins, or are narrow enough to bridge". The ones that do need fins are in the list
+    /// of overhangs.
     var leftOut: (title: String, reasons: String, regions: [Region])? {
         let counts = LeftOut.allCases.filter(\.printsWithout)
             .map { reason in (reason: reason, n: regions.count { $0.outcome == .leftOut(reason) }) }.filter { $0.n > 0 }
@@ -297,6 +321,18 @@ extension SupportsReport {
         guard total <= 20 else { return ("\(total) small ones left out", "Too short, narrow or gradual to need fins", left) }
         let reasons = counts.map { total == 1 ? $0.reason.text : $0.reason.pluralText }.joined(separator: ", or ")
         return ("\(total) left out", (total == 1 ? "It " : "They ") + reasons, left)
+    }
+}
+
+extension SupportsReport.BareSpot.Reason {
+    /// After "A fin": why there is none.
+    var text: String {
+        switch self {
+        case .unsteady: "couldn't stand there"
+        case .stuck: "couldn't come out from there"
+        case .noRoom: "had no room at a corner"
+        case .tooFar: "is too far away"
+        }
     }
 }
 

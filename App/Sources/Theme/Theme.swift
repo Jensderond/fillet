@@ -54,6 +54,8 @@ enum Theme {
     static let dangerInk = Color(light: 0xC42B31, dark: 0xFF6369)
     static let ok = Color(hex: 0x2E9E6A)
     static let warn = Color(light: 0xA86E00, dark: 0xD9940F)
+    /// Amber text, also on `selectSoft`.
+    static let warnInk = Color(light: 0x8A5A00, dark: 0xE8A93A)
     /// Fins on a panel: the green they have in the viewport (`EvaluatedBody.supportColor`), deep
     /// enough in light to read as a glyph (3.9:1).
     static let supports = Color(light: 0x3F8A5B, dark: 0x8FC7A3)

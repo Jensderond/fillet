@@ -2,7 +2,8 @@ import FilletCore
 import SwiftUI
 
 /// Every overhang of the part with a switch, and a tap on its line to find it on the part. The ones
-/// that got no fins stay in sight, with the reason; of many others only the count shows at first.
+/// that got no fins stay in sight, with the reason, and so do those that hang free for a part, with how
+/// much. Of many others only the count shows at first.
 struct OverhangList: View {
     @Bindable var session: DesignSession
     let rows: [SupportedOverhang]
@@ -14,7 +15,7 @@ struct OverhangList: View {
 
     var body: some View {
         let isLong = rows.count > Self.many
-        let shown = isLong && !showsAll ? rows.filter { $0.problem != nil } : rows
+        let shown = isLong && !showsAll ? rows.filter { $0.problem != nil || $0.hanging > 0 } : rows
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         VStack(spacing: 0) {
             header(isLong: isLong)
@@ -31,15 +32,17 @@ struct OverhangList: View {
     }
 
     private func header(isLong: Bool) -> some View {
-        let held = rows.count { $0.isOn && $0.problem == nil }
+        let held = rows.count(where: \.isHeld), isAll = rows.allSatisfy(\.isOn)
         let noun = rows.count == 1 ? "overhang" : "overhangs"
+        // With all of them on the summary above says how many aren't held; here it's their switches.
+        let title = held == rows.count ? "\(held) \(noun) held up" : isAll ? "\(rows.count) \(noun)" : "\(held) of \(rows.count) \(noun) held up"
         return HStack(spacing: Theme.Space.m) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Theme.select)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(held == rows.count ? "\(held) \(noun) held up" : "\(held) of \(rows.count) \(noun) held up")
+                Text(title)
                     .font(Theme.body.weight(.semibold)).foregroundStyle(Theme.ink)
                     .contentTransition(.numericText())
                 Text("\(Theme.Copy.pick) an underside, or its fins, to add or drop it.")
@@ -59,15 +62,15 @@ struct OverhangList: View {
 
     private func line(_ row: SupportedOverhang) -> some View {
         HStack(spacing: Theme.Space.s) {
-            Button { session.show([row.region]) } label: {
+            Button { session.show(ShownOverhangs(regions: [row.region])) } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.name).font(Theme.body.weight(.medium)).foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.leading)
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
-                        if row.problem != nil {
+                        if row.problem != nil || row.hanging > 0 {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn).accessibilityHidden(true)
                         }
-                        Text(detail(row)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.leading)
+                        detail(row).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.leading)
                     }
                     .font(Theme.caption)
                     .fixedSize(horizontal: false, vertical: true)
@@ -85,16 +88,21 @@ struct OverhangList: View {
         }
         .padding(.horizontal, Theme.Space.m)
         .padding(.vertical, Theme.Space.xs)
-        .background(session.shownOverhangs == [row.region] ? Theme.select.opacity(0.12) : .clear)
+        .background(session.shownOverhangs.regions == [row.region] ? Theme.select.opacity(0.12) : .clear)
         .automationFrame("overhang.\(row.name)")
     }
 
-    private func detail(_ row: SupportedOverhang) -> String {
-        if let problem = row.problem { return problem }
-        guard row.isOn else { return "Left without fins" }
-        guard let fins = row.fins else { return updating ? "Updating…" : "" }
-        guard let report = session.supportsReport(session.editing?.feature), fins > 0 else { return "\(fins) fins" }
+    /// "8 fins, 3.1 g", and what they don't reach: "40 mm² still hangs".
+    private func detail(_ row: SupportedOverhang) -> Text {
+        if let problem = row.problem { return Text(problem) }
+        guard row.isOn else { return Text("Left without fins") }
+        guard let fins = row.fins else { return Text(updating ? "Updating…" : "") }
+        guard let report = session.supportsReport(session.editing?.feature), fins > 0 else { return Text("\(fins) fins") }
         let grams = report.grams(of: Set(row.made.flatMap(\.pieces)))
-        return "\(fins) \(fins == 1 ? "fin" : "fins"), \(ExprField.format((grams * 10).rounded() / 10)) g"
+        let made = Text("\(fins) \(fins == 1 ? "fin" : "fins"), \(grams < 0.05 ? "under 0.1" : ExprField.format((grams * 10).rounded() / 10)) g")
+        guard row.hanging > 0 else { return made }
+        // Kept on one line, which the panel mostly has to break for it.
+        let open = Text("\(OverhangVerdict.area(row.hanging)) mm² still hangs".replacing(" ", with: "\u{A0}")).foregroundStyle(Theme.warnInk)
+        return Text("\(made) · \(open)")
     }
 }

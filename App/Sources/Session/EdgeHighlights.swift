@@ -23,8 +23,13 @@ extension DesignSession {
         case .hole:
             result += holeMarkers()
         case .supports(let s):
-            // Ones picked in the panel are outlined alone, to tell them from the others.
-            result += shownOverhangs.isEmpty ? supportsHighlight(s).outlines : shownOverhangs.flatMap(outlines(of:))
+            // Ones picked in the panel are outlined alone, to tell them from the others. Spots without a
+            // fin have a patch each, and no outlines around them.
+            if !shownOverhangs.regions.isEmpty {
+                result += shownOverhangs.regions.flatMap(outlines(of:))
+            } else if shownPatches.isEmpty {
+                result += supportsHighlight(s).outlines
+            }
         default:
             break
         }

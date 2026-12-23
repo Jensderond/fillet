@@ -30,7 +30,8 @@ struct SupportsInspector: View {
         }
         // A step that failed or found nothing says so in the header; there is nothing to sum up then.
         if updating || report?.regions.isEmpty == false {
-            SupportsSummary(report: report, updating: updating, shown: session.shownOverhangs, show: session.show)
+            SupportsSummary(report: report, updating: updating, isAll: session.supportedOverhangs.allSatisfy(\.isOn),
+                            bare: session.spotsWithoutFin, shown: session.shownOverhangs, show: session.show)
                 .onScrollVisibilityChange(threshold: 0.3) { showsSummary = $0 }
         }
         overhangs(s, updating: updating)
@@ -251,33 +252,44 @@ private extension SupportsValue {
     }
 }
 
-/// What the step did, in words: the fins it made, and what it left out and why. Laid out like the
-/// print check, which has the same kind of answers. What still needs a look is in the header, where
-/// every step has its warnings.
+/// What the step did, in words: the fins it made, the spots without one, and what it left out and
+/// why. Laid out like the print check, which has the same kind of answers. Which overhangs still hang,
+/// and how much of them, is in the list below it.
 private struct SupportsSummary: View {
     /// Nil until the first recompute.
     let report: SupportsReport?
     let updating: Bool
-    /// The overhangs pointed out on the part now, and how to point some out.
-    let shown: [SupportsReport.Region]
-    let show: ([SupportsReport.Region]) -> Void
+    /// No overhang is switched off.
+    let isAll: Bool
+    /// The spots without a fin that no line in the list is about.
+    let bare: [SupportsReport.BareSpot]
+    /// What is pointed out on the part now, and how to point something out.
+    let shown: ShownOverhangs
+    let show: (ShownOverhangs) -> Void
 
     var body: some View {
         let r = report ?? SupportsReport()
         VStack(spacing: 0) {
-            CheckRow(state: updating ? .busy : r.fins > 0 ? .ok : .info,
+            CheckRow(state: updating ? .busy : r.isOpen ? .warn : r.fins > 0 && isAll ? .ok : .info,
                      title: report == nil ? "Working out the fins…" : r.headline,
                      detail: report == nil ? "" : updating ? "Updating supports…" : detail(r))
+            if !bare.isEmpty {
+                let text = SupportsReport.text(for: bare)
+                row(.warn, text.title, text.reasons, ShownOverhangs(spots: bare))
+            }
             if let left = r.leftOut {
-                Theme.hairline.frame(height: 1)
-                CheckRow(state: .info, title: left.title, detail: left.reasons,
-                         action: (shown == left.regions ? "Hide" : "Show", { show(left.regions) }))
+                row(.info, left.title, left.reasons, ShownOverhangs(regions: left.regions))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.raised))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline))
         .automationFrame("supports-summary")
+    }
+
+    @ViewBuilder private func row(_ state: CheckRow.State, _ title: String, _ detail: String, _ places: ShownOverhangs) -> some View {
+        Theme.hairline.frame(height: 1)
+        CheckRow(state: state, title: title, detail: detail, action: (shown == places ? "Hide" : "Show", { show(places) }))
     }
 
     private func detail(_ r: SupportsReport) -> String {

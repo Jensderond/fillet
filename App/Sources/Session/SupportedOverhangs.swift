@@ -18,6 +18,26 @@ struct SupportedOverhang: Identifiable, Equatable {
     var fins: Int?
     /// Why it has none although the step looks after it.
     var problem: String?
+    /// What of it hangs free although it has fins, in mm²; 0 when it is held all over.
+    var hanging: Double { made.reduce(0) { $1.hangsPartly ? $0 + $1.bareArea : $0 } }
+    /// It gets fins, and they hold all of it.
+    var isHeld: Bool { isOn && problem == nil && hanging == 0 }
+}
+
+/// What the step's panel points out on the part: overhangs, or places without a fin.
+struct ShownOverhangs: Equatable {
+    var regions: [SupportsReport.Region] = []
+    var spots: [SupportsReport.BareSpot] = []
+
+    var isEmpty: Bool { regions.isEmpty && spots.isEmpty }
+}
+
+/// Where overhangs hang free, kept while the step's report and the bodies stay the same: the scene is
+/// rebuilt far more often than that.
+@MainActor
+private enum OpenPatchCache {
+    static var last: (report: SupportsReport, shapes: [Shape], patches: [(region: SupportsReport.Region, patch: OverhangPatch?)])?
+    static var spots: (shown: [SupportsReport.BareSpot], report: SupportsReport, patches: [OverhangPatch])?
 }
 
 /// Every overhang the open step could hold up, also the ones it leaves alone: with faces picked its
@@ -71,7 +91,8 @@ extension DesignSession {
         foundOverhangs = FoundOverhangs(shapes: shapes, angle: angle, regions: report.regions)
     }
 
-    /// The overhangs for the open step's list: those it couldn't give fins first, then from the bed up.
+    /// The overhangs for the open step's list: those without fins first, then those that hang free for
+    /// a part, then from the bed up.
     var supportedOverhangs: [SupportedOverhang] {
         guard let s = editingSupports, let id = editing?.feature else { return [] }
         let report = supportsReport(id), shapes = bodiesUnderSupport.map(\.shape)
@@ -95,7 +116,10 @@ extension DesignSession {
             row.fins = fins
             if fins == 0, case .leftOut(let reason)? = row.made.first?.outcome { row.problem = reason.text.sentence }
             return row
-        }.sorted { ($0.problem == nil ? 1 : 0, $0.region.lowest, $0.id) < ($1.problem == nil ? 1 : 0, $1.region.lowest, $1.id) }
+        }.sorted { a, b in
+            func rank(_ row: SupportedOverhang) -> Int { row.problem != nil ? 0 : row.hanging > 0 ? 1 : 2 }
+            return (rank(a), a.region.lowest, a.id) < (rank(b), b.region.lowest, b.id)
+        }
     }
 
     /// The picked faces as they are numbered on the bodies the step finds.
@@ -152,7 +176,7 @@ extension DesignSession {
         let switched = Set(overhangs.map(\.id))
         let allOn = supportedOverhangs.allSatisfy { switched.contains($0.id) ? on : $0.isOn }
         s.faces = allOn ? [] : faces
-        shownOverhangs = []
+        shownOverhangs = ShownOverhangs()
         updateEditing { $0.kind = .supports(s) }
     }
 
@@ -200,11 +224,61 @@ extension DesignSession {
     // MARK: Showing one
 
     /// Looks at overhangs from below and outlines them alone, so a line in the panel can be found on
-    /// the part. A second time the ones with fins are outlined again.
-    func show(_ regions: [SupportsReport.Region]) {
-        guard shownOverhangs != regions, let bounds = Bounds3(points: regions.map(\.center)) else { shownOverhangs = []; return }
-        shownOverhangs = regions
-        lookUp(at: bounds.center, size: max(bounds.size.length, regions.map(\.area).max()?.squareRoot() ?? 0))
+    /// the part. Of one that hangs free for a part, that part is what to look at. A second time the
+    /// ones with fins are outlined again.
+    func show(_ shown: ShownOverhangs) {
+        guard shownOverhangs != shown, let around = Bounds3(points: shown.regions.map(\.center) + shown.spots.map(\.point)) else {
+            shownOverhangs = ShownOverhangs()
+            return
+        }
+        shownOverhangs = shown
+        if let open = shownPatches.map(\.bounds).reduce(nil, { $0?.union($1) ?? $1 }) as Bounds3? {
+            lookUp(at: open.center, size: open.size.length)
+        } else {
+            lookUp(at: around.center, size: max(around.size.length, shown.regions.map(\.area).max()?.squareRoot() ?? 0))
+        }
+    }
+
+    /// Patches over what hangs free of the overhangs shown, or over the places without a fin.
+    var shownPatches: [OverhangPatch] {
+        guard !shownOverhangs.isEmpty, let report = supportsReport(editing?.feature) else { return [] }
+        guard shownOverhangs.spots.isEmpty else {
+            if let last = OpenPatchCache.spots, last.shown == shownOverhangs.spots, last.report == report { return last.patches }
+            // One that a change to the step did away with has nothing to show.
+            let spots = shownOverhangs.spots.filter(report.bareSpots.contains)
+            let surface = spots.isEmpty ? [] : report.regions.filter { !$0.pieces.isEmpty }.flatMap(shownSurface)
+            let patches = spots.compactMap { OverhangPatch(of: surface, around: [$0.point.simd], area: OverhangPatch.markerArea, fins: nil) }
+            OpenPatchCache.spots = (shownOverhangs.spots, report, patches)
+            return patches
+        }
+        let made = supportedOverhangs.filter { shownOverhangs.regions.contains($0.region) }.flatMap(\.made).filter(\.hangsPartly)
+        return made.isEmpty ? [] : openPatches(report).filter { made.contains($0.region) }.compactMap(\.patch)
+    }
+
+    /// Where the open step's overhangs hang free although they have fins.
+    private func openPatches(_ report: SupportsReport) -> [(region: SupportsReport.Region, patch: OverhangPatch?)] {
+        guard report.regions.contains(where: \.hangsPartly) else { return [] }
+        let shapes = model.bodies.map(\.shape)
+        if let last = OpenPatchCache.last, last.report == report, last.shapes.elementsEqual(shapes, by: ===) { return last.patches }
+        let patches = report.openPatches(fins: editing.flatMap { model.meshes[BodyRef($0.feature)] }, surface: shownSurface)
+        OpenPatchCache.last = (report, shapes, patches)
+        return patches
+    }
+
+    /// The spots without a fin on overhangs that hold all the same. Not one where the overhang hangs
+    /// free: its own line in the list says that.
+    var spotsWithoutFin: [SupportsReport.BareSpot] {
+        guard let report = supportsReport(editing?.feature) else { return [] }
+        let spots = report.bareSpots.filter { $0.reason != .tooFar }
+        guard !spots.isEmpty else { return [] }
+        let open = openPatches(report).compactMap(\.patch)
+        return spots.filter { spot in !open.contains { $0.isNear(spot.point) } }
+    }
+
+    /// An overhang of the open step's report on the body as shown.
+    private func shownSurface(of region: SupportsReport.Region) -> OverhangPatch.Surface {
+        guard let s = editingSupports, let mesh = model.meshes[region.body] else { return [] }
+        return OverhangPatch.surface(shownFaces(of: region), of: mesh, past: supportsLean(s))
     }
 }
 
