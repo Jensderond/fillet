@@ -19,7 +19,7 @@ These suit a 0.4 mm nozzle and 0.2 mm layers.
 | --- | --- |
 | Wall | 1.2 mm or more; 2 mm for a part that takes force |
 | Floor or lid | 0.8 mm or more |
-| Overhang without support | Up to 45° from upright; an A1 mini manages 55° |
+| Overhang without support | Up to 45° from upright; an A1 mini manages 60° |
 | Flat ceiling between two walls | Up to about 10 mm |
 | Raised or sunken lettering | 0.6 mm wide, 0.4 mm deep |
 | Upright pin | 3 mm or more across |
@@ -35,13 +35,13 @@ fillet.primitive({ name: "Shelf", kind: "box", dimensions: { width: 30, depth: 2
 fillet.primitive({ name: "Notch", kind: "box", dimensions: { width: 30, depth: 12, height: 15 }, at: [0, -4, 0],
   operation: "cut", targets: "Shelf" });
 const check = fillet.check_print();
-print(check.watertight, check.fits_on_bed, check.overhang_area_mm2);
+print(check.watertight, check.fits_on_bed, check.needs_supports);
 for (const o of check.overhangs ?? []) print(`${o.body}, face ${o.face}: ${o.area_mm2} mm² at ${o.angle}°, around ${o.center}`);
 ```
 
 - `watertight` must be true. When it isn't, a step left a gap: render the design after each step to find it.
-- `overhang_area_mm2` is what leans out further than 45°. Chamfers and countersinks are exactly 45° and can count too, though they print fine: `check_print({ overhang_angle: 50 })` leaves them out. What's left needs support. `overhangs` says where: the faces, largest first, with their angle (90° is a flat ceiling) and middle. Turn the part, or add a chamfer under the ledge. If neither works, stand snap-off fins under it with `supports`: the `supports` guide shows how.
-- `open_overhang_area_mm2` is the same without what those fins hold up. Aim for 0. Once there are fins, both count from the angle they were made for, 55°.
+- `needs_supports` is the verdict on overhangs, and `next` says what to do. `open_overhang_area_mm2` is what leans out more than 60° from upright with nothing under it: aim for 0. `overhangs` says where: the faces, with their angle (90° is a flat ceiling) and middle, the ones that need something first. Turn the part, or add a chamfer under the ledge. If neither works, stand snap-off fins under it with `supports`: the `supports` guide shows how.
+- `gentle_overhang_area_mm2` leans out between 45° and 60°, like most chamfers and countersinks. It usually prints without supports, a bit rougher from below.
 - `pla_grams` is for a solid part. With infill the slicer's number is much lower.
 - `lowest_z` should be 0. A part that floats or sinks was placed wrong.
 

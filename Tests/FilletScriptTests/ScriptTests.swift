@@ -362,7 +362,7 @@ struct SkillTests {
         let words = names.union(tools.first { $0.name == "supports" }?.inputSchema["properties"]?.object?.keys.map { $0 } ?? [])
             .union(["remove_faces", "to_face", "tangent_chain", "created_by", "chain_of", "loop_of_face", "fits_on_bed", "overhang_area_mm2",
                     "open_overhang_area_mm2", "lowest_z", "pla_grams", "tallest_mm", "unsupported_area_mm2", "left_out", "carried_by",
-                    "foot_mm"])
+                    "foot_mm", "tied_groups", "bare_spots", "needs_supports", "gentle_overhang_area_mm2", "fins_no_longer_fit", "fins_left_out"])
         for skill in AgentSkill.all {
             for match in skill.text.matches(of: /fillet\.([a-z_]+)\(/) { #expect(names.contains(String(match.1)), "\(skill.name): \(match.1)") }
             for match in skill.text.matches(of: /`([a-z]+(?:_[a-z0-9]+)+)`/) {
