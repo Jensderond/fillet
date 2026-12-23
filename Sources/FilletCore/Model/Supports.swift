@@ -35,10 +35,10 @@ public enum SupportsValue: String, CodingKey, CaseIterable, Identifiable, Hashab
     private var declaration: Declaration {
         switch self {
         case .angle:
-            ("Overhang angle", .angle, 55, 10...89,
+            ("Overhang angle", .angle, 60, 10...89,
              "How far a surface may lean out before it gets fins, from vertical: a flat ceiling is 90°")
         case .spacing:
-            ("Spacing", .length, 6, 2...40,
+            ("Spacing", .length, 8, 2...40,
              "From fin to fin, centre to centre: the overhang's first layer bridges it, cleanly up to about 10 mm")
         case .thickness:
             ("Thickness", .length, 0.8, 0.2...5,

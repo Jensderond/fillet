@@ -17,6 +17,8 @@ struct SupportPlan: Sendable {
         var footTeeth: [Tooth]
         /// Flat strips on the bed that widen its bottom.
         var feet: [Foot]
+        /// Plates square to it that start in its middle.
+        var ribs: [Rib] = []
         /// Index of its overhang in ``SupportPlan/overhangs``.
         var overhang: Int
 
@@ -32,6 +34,16 @@ struct SupportPlan: Sendable {
         }
     }
 
+    /// A plate that braces a fin, or reaches out from it under the overhang beside it.
+    struct Rib: Sendable {
+        /// Runs outwards from the fin's middle.
+        var line: FinLine
+        /// Like the fin's own, as (along the rib's line, height).
+        var outline: [SIMD2<Double>]
+        var body: [SIMD2<Double>]
+        var teeth: [Tooth]
+    }
+
     struct Tooth: Hashable, Sendable {
         /// Middle, along the fin's line.
         var s: Double
@@ -44,7 +56,25 @@ struct SupportPlan: Sendable {
         var from, to: Double
         /// To both sides of the fin's middle.
         var halfWidth: Double
+        var bottom: Double
         var height: Double
+        /// Stands on the part, not on the bed: a contact point, so the gap ends at it.
+        var isToe = false
+    }
+
+    /// A tie between two fins, in the plane of its line.
+    struct Tie: Sendable {
+        var line: FinLine
+        var outline: [SIMD2<Double>]
+    }
+
+    /// Fins that come off in one piece: alone, crossing in a star, or tied.
+    struct Piece: Sendable {
+        /// Indices in ``SupportPlan/fins``.
+        var fins: [Int]
+        var ties: [Tie]
+        /// How hard its top pushes back, N/mm.
+        var stiffness: Double
     }
 
     /// What became of one overhang.
@@ -54,8 +84,11 @@ struct SupportPlan: Sendable {
         var outcome: SupportsReport.Outcome
         /// Corners of its outline too far from anything that holds them.
         var loose: [SIMD3<Double>] = []
+        /// Fins left out because they couldn't stand.
+        var fallen = 0
     }
 
     var fins: [Fin] = []
+    var pieces: [Piece] = []
     var overhangs: [Overhang] = []
 }

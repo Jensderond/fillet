@@ -104,13 +104,15 @@ struct SupportEngine {
         }
         regions.sort { $0.area > $1.area }
         var report = SupportsReport(
-            fins: plan.fins.count, teeth: plan.fins.reduce(0) { $0 + $1.teeth.count }, footTeeth: plan.fins.reduce(0) { $0 + $1.footTeeth.count },
+            fins: plan.fins.count, teeth: plan.fins.reduce(0) { $0 + $1.teeth.count + $1.ribs.reduce(0) { $0 + $1.teeth.count } }, footTeeth: plan.fins.reduce(0) { $0 + $1.footTeeth.count },
             tallest: plan.fins.reduce(0) { max($0, $1.top - $1.bottom) }, regions: regions)
         report.directions = Set(plan.fins.map { fin in
             let degrees = atan2(fin.line.along.y, fin.line.along.x) * 180 / .pi
             return ((degrees * 10).rounded() / 10 + 360).truncatingRemainder(dividingBy: 180)
         }).sorted()
-        let widths = plan.fins.flatMap(\.feet).map { $0.halfWidth * 2 }
+        report.pieces = plan.pieces.count
+        report.stiffness = plan.pieces.map(\.stiffness).min()
+        let widths = plan.fins.flatMap(\.feet).filter { !$0.isToe }.map { $0.halfWidth * 2 }
         if let narrowest = widths.min(), let widest = widths.max() { report.footWidths = narrowest...widest }
         return report
     }
@@ -124,9 +126,9 @@ struct SupportEngine {
                 : "Nothing leans out more than \(angle)°, so there are no fins")
         }
         for reason in SupportsReport.LeftOut.allCases where !reason.printsWithout {
-            // Slivers print whatever is under them, and a round underside may start on the bed.
+            // Slivers print whatever is under them.
             let left = report.regions.filter {
-                $0.outcome == .leftOut(reason) && $0.area > 4 && !(reason == .tooLow && $0.lowest < map.bed + 0.3)
+                $0.outcome == .leftOut(reason) && $0.area > 4
             }
             guard let first = left.first else { continue }
             let height = Expr((first.lowest * 10).rounded() / 10)
@@ -136,6 +138,10 @@ struct SupportEngine {
         let loose = plan.overhangs.reduce(0) { $0 + $1.loose.count }
         if loose > 0 {
             all.append("\(loose == 1 ? "A corner" : "\(loose) corners") of an overhang \(loose == 1 ? "has" : "have") no room for a fin nearby: the slicer may warn about it")
+        }
+        let fallen = plan.overhangs.reduce(0) { if case .carried = $1.outcome { $0 + $1.fallen } else { $0 } }
+        if fallen > 0 {
+            all.append("\(fallen == 1 ? "One spot has" : "\(fallen) spots have") no fin, because it couldn't stand there: look at the overhangs from below")
         }
         if settings.thickness <= 0.45 { all.append("Fins this thin don't print with a 0.4 mm nozzle") }
         if settings.toothWidth <= 0.45 { all.append("Teeth this narrow don't print with a 0.4 mm nozzle") }

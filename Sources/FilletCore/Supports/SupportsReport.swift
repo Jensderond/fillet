@@ -6,6 +6,10 @@ import Foundation
 public struct SupportsReport: Hashable, Sendable {
     /// Fins standing under the overhangs.
     public var fins = 0
+    /// The pieces they come off in: fins too thin to stand alone are tied together in groups.
+    public var pieces = 0
+    /// How hard the top of the weakest piece pushes back, N/mm; nil without fins.
+    public var stiffness: Double?
     /// Contact points between the fins and the overhangs they carry.
     public var teeth = 0
     /// Contact points under fins that stand on the part instead of on the bed.
@@ -69,12 +73,18 @@ public struct SupportsReport: Hashable, Sendable {
         case tooLow
         /// The walls around it leave no room for a fin.
         case noRoom
+        /// Rounded up from the bed or from the part, in steps so small that its layers carry each other.
+        case gradual
+        /// There is only room for a fin too thin for its height: it would sway under the nozzle.
+        case unsteady
+        /// Inside a hollow without a way out for the fins.
+        case enclosed
 
         /// Whether it prints well without fins, so leaving it out costs nothing.
         public var printsWithout: Bool {
             switch self {
-            case .lip, .bridge: true
-            case .tooLow, .noRoom: false
+            case .lip, .bridge, .gradual: true
+            case .tooLow, .noRoom, .unsteady, .enclosed: false
             }
         }
 
@@ -85,6 +95,9 @@ public struct SupportsReport: Hashable, Sendable {
             case .bridge: "is narrow enough to bridge"
             case .tooLow: "is too close to what is below it"
             case .noRoom: "leaves no room for a fin"
+            case .gradual: "grows out in steps small enough to print"
+            case .unsteady: "only has room for a fin too thin to stand"
+            case .enclosed: "is in a hollow that fins can't come out of"
             }
         }
     }

@@ -241,6 +241,9 @@ extension SupportsReport.LeftOut {
         case .bridge: "are narrow enough to bridge"
         case .tooLow: "are too close to what is below them"
         case .noRoom: "leave no room for a fin"
+        case .gradual: "grow out in steps small enough to print"
+        case .unsteady: "only have room for a fin too thin to stand"
+        case .enclosed: "are in a hollow that fins can't come out of"
         }
     }
 }

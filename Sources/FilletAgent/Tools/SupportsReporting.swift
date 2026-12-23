@@ -87,9 +87,11 @@ private extension SupportsReport.LeftOut {
     /// What to do about it; nil when it needs nothing.
     var advice: String? {
         switch self {
-        case .lip, .bridge: nil
+        case .lip, .bridge, .gradual: nil
         case .tooLow: "fill the space below it, or make that 1 mm or more"
         case .noRoom: "a smaller side_gap, or another way up"
+        case .unsteady: "another way up, or a wider overhang to stand fins under"
+        case .enclosed: "an opening, or another way up"
         }
     }
 }

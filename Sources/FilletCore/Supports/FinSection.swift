@@ -67,9 +67,8 @@ struct FinSection: Sendable {
         /// Corners (s, z) in the strip as wide as its gaps ask, `outer`, and as wide as the fin, `inner`.
         var outer: Range<Int>
         var inner: Range<Int>
-        /// How much room to keep along the line, and above and below.
+        /// How much room to keep along the line.
         var side: Double
-        var gap: Double
         var from, to: Double
     }
 
@@ -105,7 +104,7 @@ struct FinSection: Sendable {
             guard t.highest > map.bed else { continue }
             func local(_ p: SIMD3<Double>) -> SIMD3<Double> {
                 let q = SIMD2(p: p)
-                return SIMD3(simd_dot(q, along), simd_dot(q, across) - line.offset, p.z)
+                return SIMD3(simd_dot(q, along), simd_dot(q, across) - line.offset, t.level ?? p.z)
             }
             let shape = [local(t.a), local(t.b), local(t.c)]
             let isWall = abs(t.up) < Self.flat
@@ -120,7 +119,7 @@ struct FinSection: Sendable {
             let middle = corners.count
             if isWall { corners += inner.map { SIMD2($0.x, $0.z) } }
             obstacles.append(Obstacle(outer: start..<middle, inner: isWall ? middle..<corners.count : start..<middle,
-                                      side: side, gap: settings.gap, from: lowest, to: highest))
+                                      side: side, from: lowest, to: highest))
             for p in outer { breaks.append(p.x - side); if isWall { breaks.append(p.x + side) } }
             if isWall { for p in inner { breaks.append(p.x) } }
             // Where the fin's middle passes from one triangle to the next.
@@ -132,7 +131,7 @@ struct FinSection: Sendable {
         for b in blocks where b.from < to && b.to > from {
             let start = corners.count
             corners += [SIMD2(b.from, b.low), SIMD2(b.to, b.low), SIMD2(b.to, b.high), SIMD2(b.from, b.high)]
-            obstacles.append(Obstacle(outer: start..<corners.count, inner: start..<start, side: 0, gap: settings.gap, from: b.from, to: b.to))
+            obstacles.append(Obstacle(outer: start..<corners.count, inner: start..<start, side: 0, from: b.from, to: b.to))
             breaks += [b.from, b.to]
         }
         obstacles.sort { $0.from < $1.from }
@@ -157,6 +156,10 @@ struct FinSection: Sendable {
             return low <= high ? (low, high) : nil
         }
 
+        // The slicer cuts at the middle of a layer, and a fin whose top or bottom lies exactly there
+        // comes out in shreds. The part often does (25.3 mm at 0.2 mm layers), so a fin stays a hair
+        // off: on the side that leaves one empty layer (sliced at heights 0.02 mm apart).
+        let hair = 1e-4, below = settings.gap - hair, above = settings.gap + hair
         // Kept between places, so they only grow once.
         var blocked: [(low: Double, high: Double)] = []
         var surfaces: [(low: Double, high: Double)] = []
@@ -179,11 +182,11 @@ struct FinSection: Sendable {
             blocked.append((-.infinity, map.bed))
             for i in active {
                 let o = obstacles[i]
-                if let (low, high) = span(o.outer, s, o.side) { block(low - o.gap, high + o.gap) }
+                if let (low, high) = span(o.outer, s, o.side) { block(low - below, high + above) }
                 if let inner = span(o.inner, s, 0) { surfaces.append(inner) }
             }
-            for (below, above) in zip(free, free.dropFirst()) {
-                block((below.ceiling?.z ?? -.infinity) - settings.gap, (above.floor?.z ?? .infinity) + settings.gap)
+            for (lower, upper) in zip(free, free.dropFirst()) {
+                block((lower.ceiling?.z ?? -.infinity) - below, (upper.floor?.z ?? .infinity) + above)
             }
             var result = Place(s: s)
             var top = -Double.infinity

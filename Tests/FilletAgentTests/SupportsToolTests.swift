@@ -103,7 +103,7 @@ struct SupportsToolTests {
         #expect(s == Supports(bodies: s.bodies, [.gap: "2 * layer", .sideGap: 0.5, .toothWidth: 1, .toothSpacing: 6, .foot: 0, .direction: 90]))
         #expect(s.bodies == [BodyRef(c.workspace.document.features[0].id)])
         let summary = try await c.ok("get_feature", ["feature": "Fins"])["summary"]?.string
-        #expect(summary == "fins every 6 under the overhangs of Shelf, gap=2 * layer side_gap=0.5 tooth_spacing=6 foot=0 direction=90")
+        #expect(summary == "fins every 8 under the overhangs of Shelf, gap=2 * layer side_gap=0.5 tooth_spacing=6 foot=0 direction=90")
         // In place, with the defaults again.
         let again = try await c.ok("supports", ["name": "Fins", "replace": true, "spacing": 6])
         #expect(again["step"]?["replaced"] == true)
@@ -296,7 +296,7 @@ struct SupportsReportingTests {
         let ws = sample.client.workspace
         let design = Report.design(ws, sample.model, detail: true)
         let step = try #require(design["steps"]?.array?.last)
-        #expect(step["type"] == "supports" && step["summary"] == "fins every 6 under the overhangs")
+        #expect(step["type"] == "supports" && step["summary"] == "fins every 8 under the overhangs")
         #expect(step["supports"]?["fins"] == 2 && step["supports"]?["overhangs"] == nil)
         #expect(step["warnings"] == [.string(warning)])
         #expect(design["steps"]?.array?.first?["warnings"] == nil)
@@ -361,7 +361,7 @@ struct SupportsReportingTests {
         let r = try await c.ok("supports", ["name": "Fins"])
         #expect(r["supports"]?["fins"] == 0 && r["design"]?["warnings"]?.array?.count == 1)
         let after = try await c.ok("check_print")
-        #expect(after["overhang_angle"] == 55 && after["open_overhang_area_mm2"] == 0 && after["overhangs"] == nil)
+        #expect(after["overhang_angle"] == 60 && after["open_overhang_area_mm2"] == 0 && after["overhangs"] == nil)
         // The step never looked at this one, which leans out as far.
         try await c.ok("mirror", ["name": "Twin", "bodies": "Wedge", "plane": "xz", "merge": false])
         let twin = try await c.ok("check_print")

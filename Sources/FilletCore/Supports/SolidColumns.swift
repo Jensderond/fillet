@@ -21,6 +21,8 @@ struct SolidColumns: Sendable {
         var up: Double
         /// How fast its height changes along x and y; zero for a wall.
         var slope: SIMD2<Double>
+        /// The height of a level one, as an exported file spells it (see `Levels`).
+        var level: Double?
 
         var lowest: Double { min(a.z, b.z, c.z) }
         var highest: Double { max(a.z, b.z, c.z) }
@@ -28,6 +30,7 @@ struct SolidColumns: Sendable {
 
         /// Its height at a point above or below it.
         func height(at p: SIMD2<Double>) -> Double {
+            if let level { return level }
             let z = a.z + slope.x * (p.x - a.x) + slope.y * (p.y - a.y)
             return min(max(z, lowest), highest)
         }
@@ -71,6 +74,7 @@ struct SolidColumns: Sendable {
         var triangles: [Triangle] = []
         triangles.reserveCapacity(meshes.reduce(0) { $0 + $1.triangleCount })
         var low = SIMD3<Double>(repeating: .infinity), high = SIMD3<Double>(repeating: -.infinity)
+        var level = Levels()
         for (body, mesh) in meshes.enumerated() {
             for t in 0..<mesh.triangleCount {
                 let i = Int(mesh.indices[3 * t]), j = Int(mesh.indices[3 * t + 1]), k = Int(mesh.indices[3 * t + 2])
@@ -83,7 +87,8 @@ struct SolidColumns: Sendable {
                 let isWall = abs(up) < 1e-6
                 triangles.append(Triangle(
                     a: a, b: b, c: c, body: Int32(body), face: t < mesh.triangleFaces.count ? mesh.triangleFaces[t] : -1,
-                    up: isWall ? 0 : up, slope: isWall ? .zero : SIMD2(-normal.x / normal.z, -normal.y / normal.z)))
+                    up: isWall ? 0 : up, slope: isWall ? .zero : SIMD2(-normal.x / normal.z, -normal.y / normal.z),
+                    level: a.z == b.z && a.z == c.z ? level.exact(mesh.positions[i].z) : nil))
                 low = simd_min(low, simd_min(a, simd_min(b, c)))
                 high = simd_max(high, simd_max(a, simd_max(b, c)))
             }
@@ -112,6 +117,18 @@ struct SolidColumns: Sendable {
         }
         self.starts = starts
         self.items = items
+    }
+
+    /// Heights of level faces as they are written in an exported file: 25.3, not the 25.299999237 a
+    /// `Float` holds. A slicer cuts at the middle of its layers, often exactly at such a height, and
+    /// then the smallest difference moves a fin's top a whole layer (measured at 25.1 and 25.3 mm).
+    private struct Levels {
+        private var last: (height: Float, exact: Double) = (0, 0)
+
+        mutating func exact(_ height: Float) -> Double {
+            if height != last.height { last = (height, Double("\(height)") ?? Double(height)) }
+            return last.exact
+        }
     }
 
     /// The square cells triangles are sorted into, by their shadow on the bed.

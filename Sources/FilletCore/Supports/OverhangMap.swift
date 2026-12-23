@@ -29,6 +29,8 @@ struct OverhangMap: Sendable {
         var region: Int32 = -1
         /// Too little room below to stand anything there.
         var isLow: Bool
+        /// Nothing below it but the bed.
+        var isOverBed: Bool
         /// The same overhang one cell right, up, left and down; −1 where it ends.
         var next = SIMD4<Int32>(repeating: -1)
         /// Distance to the nearest edge that holds; infinite when none does.
@@ -51,6 +53,8 @@ struct OverhangMap: Sendable {
         var z: Double
         /// Away from the overhang, level.
         var outward: SIMD2<Double>
+        /// The surface goes on up past it, instead of ending.
+        var isRising: Bool
         var length: Double { simd_length(b - a) }
     }
 
@@ -80,6 +84,8 @@ struct OverhangMap: Sendable {
         var islands: [SIMD3<Double>] = []
         /// The farthest any of it is from an edge that holds.
         var reach = 0.0
+        /// The same for the part of it so flat that each layer reaches past the one below by a line.
+        var flatReach = 0.0
         var isLow = true
         var lowest: Double { parts.reduce(.infinity) { min($0, $1.lowest) } }
     }
@@ -118,6 +124,9 @@ struct OverhangMap: Sendable {
     static let islandRadius = 1.0
     /// Flatter than this (rise over run, 3°) counts as level.
     static let level = 0.0524
+    /// Steeper than this (rise over run) a layer reaches past the one below by less than a line's
+    /// width (0.2 mm up, 0.42 mm out), so the layers carry each other.
+    static let carriesItself = 0.476
 
     /// - Parameters:
     ///   - targets: per body, whether its overhangs count.
@@ -147,8 +156,8 @@ struct OverhangMap: Sendable {
         let size = high - low
         // Fine enough for the smallest overhang that matters, coarse enough for a big part.
         cell = max(max(size.x, size.y) < 40 ? 0.25 : 0.5, (size.x * size.y / 250_000).squareRoot())
-        // Off the round coordinates edges tend to lie on.
-        origin = low - cell * 0.37
+        // Off the round coordinates edges tend to lie on, and off the diagonals between them.
+        origin = low - cell * SIMD2(0.3713, 0.4127)
         width = Int((high.x - origin.x) / cell) + 1
         height = Int((high.y - origin.y) / cell) + 1
 
@@ -317,7 +326,8 @@ struct OverhangMap: Sendable {
                     let room = s.height(above: bed)
                     // Under the bed, or resting on what is below it.
                     guard room > SolidColumns.touching else { continue }
-                    nodes.append(Node(cell: Int32(c), z: ceiling.z, triangle: ceiling.triangle, isLow: room < Self.minimumRoom))
+                    nodes.append(Node(cell: Int32(c), z: ceiling.z, triangle: ceiling.triangle, isLow: room < Self.minimumRoom,
+                                      isOverBed: s.floor == nil))
                 }
             }
             starts[c + 1] = Int32(nodes.count)
@@ -426,10 +436,11 @@ struct OverhangMap: Sendable {
                     let p = from + (to - from) * (Double(n) / Double(count)), q = from + (to - from) * (Double(n + 1) / Double(count))
                     let middle = (p + q) / 2, z = t.height(at: middle)
                     guard let s = overhang(at: middle - outward * 0.03, near: z, within: 0.05 + 0.03 * steepest), !s.isLow,
-                          let r = region(at: middle - outward * 0.03, z: s.surface.z),
-                          !border(at: middle + outward * 0.03, z: z, outward: outward).holds
+                          let r = region(at: middle - outward * 0.03, z: s.surface.z)
                     else { continue }
-                    regions[r].open.append(OpenEdge(a: p, b: q, z: z, outward: outward))
+                    let border = border(at: middle + outward * 0.03, z: z, outward: outward)
+                    guard !border.holds else { continue }
+                    regions[r].open.append(OpenEdge(a: p, b: q, z: z, outward: outward, isRising: border == .rising))
                     guard t.slopeSize < Self.level else { continue }
                     if n == 0 { regions[r].corners.append(a) }
                     if n == count - 1 { regions[r].corners.append(b) }
@@ -471,7 +482,11 @@ struct OverhangMap: Sendable {
                 }
                 ring += 1
             }
-            regions[r].reach = regions[r].nodes.reduce(0) { max($0, nodes[Int($1)].reach) }
+            for i in regions[r].nodes {
+                let node = nodes[Int(i)]
+                regions[r].reach = max(regions[r].reach, node.reach)
+                if columns.triangles[Int(node.triangle)].slopeSize < Self.carriesItself { regions[r].flatReach = max(regions[r].flatReach, node.reach) }
+            }
         }
     }
 
@@ -512,11 +527,12 @@ struct OverhangMap: Sendable {
         for t in columns.triangles where counts(t) && t.lowest <= bed + minimumRoom {
             for p in [t.a, t.b, t.c] { if let i = index[Corner(body: t.body, p: p)] { hasLower[find(i)] = true } }
         }
-        var groups: [Int: [SIMD3<Double>]] = [:]
-        for i in points.indices where !hasLower[find(i)] { groups[find(i), default: []].append(points[i]) }
+        var groups: [Int: [Int]] = [:]
+        for i in points.indices where !hasLower[find(i)] { groups[find(i), default: []].append(i) }
 
-        var found: [Island] = []
-        for group in groups.values {
+        var found: [(island: Island, corner: Int)] = []
+        for corners in groups.values {
+            let group = corners.map { points[$0] }
             let middle = group.reduce(.zero, +) / Double(group.count)
             var line = [middle]
             if group.count > 1 {
@@ -538,12 +554,35 @@ struct OverhangMap: Sendable {
                     return s.height(above: bed) >= minimumRoom
                 }
             }
-            if hangsFree { found.append(Island(points: line, middle: middle)) }
+            if hangsFree { found.append((Island(points: line, middle: middle), corners[0])) }
         }
-        // The facets of a curved surface make a few lowest corners where the surface has one.
-        found.sort { ($0.middle.z, $0.middle.x, $0.middle.y) < ($1.middle.z, $1.middle.x, $1.middle.y) }
+        // The facets of a curved surface make a few lowest corners where the surface has one: points
+        // with hardly a rise between them are the same. A real rise is in the next layer up.
+        found.sort { ($0.island.middle.z, $0.island.middle.x, $0.island.middle.y) < ($1.island.middle.z, $1.island.middle.x, $1.island.middle.y) }
+        guard found.count > 1 else { return found.map(\.island) }
+        var next = [Int32](repeating: 0, count: points.count + 1)
+        for t in triangles { for i in [t.x, t.y, t.z] { next[i + 1] += 2 } }
+        for i in 1..<next.count { next[i] += next[i - 1] }
+        var fill = next, neighbours = [Int32](repeating: 0, count: triangles.count * 6)
+        for t in triangles {
+            for (i, a, b) in [(t.x, t.y, t.z), (t.y, t.z, t.x), (t.z, t.x, t.y)] {
+                neighbours[Int(fill[i])] = Int32(a)
+                neighbours[Int(fill[i]) + 1] = Int32(b)
+                fill[i] += 2
+            }
+        }
+        var claimed: Set<Int> = []
         var kept: [Island] = []
-        for island in found where !kept.contains(where: { simd_distance($0.middle, island.middle) < 2 }) { kept.append(island) }
+        for (island, corner) in found where !claimed.contains(corner) {
+            kept.append(island)
+            var stack = [corner]
+            claimed.insert(corner)
+            while let i = stack.popLast() {
+                for j in neighbours[Int(next[i])..<Int(next[i + 1])] where points[Int(j)].z < island.middle.z + 0.03 && claimed.insert(Int(j)).inserted {
+                    stack.append(Int(j))
+                }
+            }
+        }
         return kept
     }
 }

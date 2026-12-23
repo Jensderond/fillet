@@ -30,7 +30,7 @@ struct SupportsCodingTests {
             #expect(plain[value.rawValue] as? String == value.defaultValue.map { Expr($0).source }, "\(value.rawValue)")
         }
         #expect(plain["foot"] == nil && plain["direction"] == nil)
-        #expect(plain["spacing"] as? String == "6" && plain["type"] as? String == "supports")
+        #expect(plain["spacing"] as? String == "8" && plain["type"] as? String == "supports")
         #expect(try fields(Supports([.foot: 0]))["foot"] as? String == "0")
     }
 
@@ -88,7 +88,7 @@ struct SupportsRecomputeTests {
         let model = await ev.evaluate(doc)
         #expect(model.status[step] == .ok)
         #expect(model.supports[step]?.fins == 0 && model.supports[step]?.regions == [])
-        #expect(model.warning(for: doc.features[1]) == "Nothing leans out more than 55°, so there are no fins")
+        #expect(model.warning(for: doc.features[1]) == "Nothing leans out more than 60°, so there are no fins")
         doc.features.removeLast()
         let before = await ev.evaluate(doc)
         let shape = try #require(before.bodies.first?.shape)
@@ -114,7 +114,7 @@ struct SupportsRecomputeTests {
         #expect(throws: FeatureError.self) { try Supports([.toothSpacing: 1, .toothWidth: 2]).settings(using: .empty) }
         let s = try Supports([.direction: "0.5 rad"]).settings(using: .empty)
         let direction = try #require(s.direction)
-        #expect(s.spacing == 6 && s.foot == nil && abs(direction - 28.6479) < 1e-3)
+        #expect(s.spacing == 8 && s.foot == nil && abs(direction - 28.6479) < 1e-3)
     }
 
     @Test func findsPickedFacesAgain() async throws {
@@ -197,10 +197,10 @@ struct SupportsTimelineTests {
         #expect(model.status[step] == .ok && model.bodies.count == 2)
         let body = try fins(model)
         #expect(body.isSupport && body.name == "Supports" && body.lastFeature == step)
-        #expect(body.shape.isValid && body.shape.solidCount == 11 && model.supports[step]?.fins == 11)
+        #expect(body.shape.isValid && body.shape.solidCount == 9 && model.supports[step]?.fins == 9)
         #expect(model.meshes[body.ref]?.indices.isEmpty == false)
         #expect(model.supports[step]?.directions == [90])
-        #expect(try #require(model.supports[step]?.footWidths).upperBound <= 5.92 - 0.4 + 1e-6)
+        #expect(try #require(model.supports[step]?.footWidths).upperBound <= 7.4 - 0.8 + 1e-6)
         #expect(try model.warning(for: #require(document().feature(step))) == nil)
         // The part is the very same object it was without the step.
         var plain = document()
@@ -232,7 +232,7 @@ struct SupportsTimelineTests {
         #expect(await ev.lastSupportStages.map(\.name) == ["mesh", "columns", "overhangs", "plan", "build"])
         _ = await ev.evaluate(document(Supports([.spacing: 5, .toothWidth: 1.2])))
         #expect(await ev.lastSupportStages.map(\.name) == ["plan", "build"])
-        _ = await ev.evaluate(document(Supports([.angle: 60])))
+        _ = await ev.evaluate(document(Supports([.angle: 65])))
         #expect(await ev.lastSupportStages.map(\.name) == ["overhangs", "plan", "build"])
         _ = await ev.evaluate(document(depth: 22))
         #expect(await ev.lastSupportStages.map(\.name) == ["mesh", "columns", "overhangs", "plan", "build"])
@@ -298,7 +298,7 @@ struct SupportsTimelineTests {
         let topRef = try #require(all.faceRef(body: part.ref, face: top))
         doc.features[3].kind = .supports(Supports(faces: [topRef]))
         let none = await ev.evaluate(doc)
-        #expect(none.warning(for: doc.features[3]) == "The picked faces don't lean out more than 55°, so there are no fins")
+        #expect(none.warning(for: doc.features[3]) == "The picked faces don't lean out more than 60°, so there are no fins")
     }
 
     @Test func warnsAboutWhatWontPrint() async throws {

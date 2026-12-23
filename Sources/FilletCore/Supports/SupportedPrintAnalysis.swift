@@ -34,7 +34,8 @@ extension EvaluatedModel {
                 switch region?.outcome {
                 case .carried: isCarried = true
                 case .leftOut(let reason): isSettled = isSettled || reason.printsWithout
-                case nil: break
+                // Not in the air then: buried in another body, or resting on one.
+                case nil: isSettled = isSettled || report.checked.contains(body.ref)
                 }
             }
             if isCarried {

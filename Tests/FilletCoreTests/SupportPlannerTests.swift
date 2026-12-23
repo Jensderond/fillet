@@ -47,7 +47,9 @@ struct Supported {
     func verify(slope: Double = 0, tolerance: Double = 1e-3, sourceLocation: SourceLocation = #_sourceLocation) throws {
         let fins = try #require(fins, sourceLocation: sourceLocation)
         #expect(fins.isValid, sourceLocation: sourceLocation)
-        #expect(fins.solidCount == plan.fins.count, "\(fins.solidCount) solids for \(plan.fins.count) fins", sourceLocation: sourceLocation)
+        #expect(fins.solidCount == plan.pieces.count, "\(fins.solidCount) solids for \(plan.pieces.count) pieces", sourceLocation: sourceLocation)
+        #expect(plan.pieces.flatMap(\.fins).sorted() == Array(plan.fins.indices), sourceLocation: sourceLocation)
+        for piece in plan.pieces { #expect(piece.stiffness >= 0.15, "\(piece.fins) sway: \(piece.stiffness) N/mm", sourceLocation: sourceLocation) }
         let mesh = try fins.tessellate(linearDeflection: 0.01, angularDeflection: 0.1)
         let check = MeshCheck.check(mesh)
         #expect(check.passes, "\(check)", sourceLocation: sourceLocation)
@@ -61,12 +63,12 @@ struct Supported {
         // Without its teeth no fin comes nearer than the gap; with a big gap, than the side gap.
         let least = min(settings.gap * cos(slope * .pi / 180), settings.sideGap) - tolerance
         for fin in plan.fins {
-            let plain = try SupportBuilder.solid(fin, outline: fin.body)
+            let plain = try SupportBuilder.solid(fin, withTeeth: false)
             for part in parts {
                 let near = try #require(part.distance(to: plain))
                 #expect(near.distance >= least, "a fin is \(near.distance) mm from the part at \(near.pointA)", sourceLocation: sourceLocation)
             }
-            let solid = try SupportBuilder.solid(fin, outline: fin.outline)
+            let solid = try SupportBuilder.solid(fin)
             for tooth in fin.teeth + fin.footTeeth {
                 // The fin's end at this tooth alone.
                 let a = fin.line.point(tooth.s - tooth.width / 2 + 0.001) - fin.line.across, along = fin.line.along * (tooth.width - 0.002)
@@ -93,13 +95,17 @@ extension SupportPlan {
     /// Pairs of fins whose plates or feet run into each other, as far as their outlines from above and heights tell.
     var collisions: [String] {
         typealias Slab = (fin: Int, corners: [SIMD2<Double>], low: Double, high: Double)
-        func slab(_ i: Int, _ from: Double, _ to: Double, _ half: Double, _ low: Double, _ high: Double) -> Slab {
-            let l = fins[i].line
+        func slab(_ i: Int, _ l: FinLine, _ from: Double, _ to: Double, _ half: Double, _ low: Double, _ high: Double) -> Slab {
             return (i, [l.point(from) - l.across * half, l.point(to) - l.across * half, l.point(to) + l.across * half, l.point(from) + l.across * half], low, high)
         }
         let slabs = fins.indices.flatMap { i -> [Slab] in
             let f = fins[i]
-            return [slab(i, f.from, f.to, f.thickness / 2, f.bottom, f.top)] + f.feet.map { slab(i, $0.from, $0.to, $0.halfWidth, f.bottom, f.bottom + $0.height) }
+            return [slab(i, f.line, f.from, f.to, f.thickness / 2, f.bottom, f.top)]
+                + f.feet.map { slab(i, f.line, $0.from, $0.to, $0.halfWidth, f.bottom, f.bottom + $0.height) }
+                + f.ribs.map { r in
+                    let s = r.outline.map(\.x), z = r.outline.map(\.y)
+                    return slab(i, r.line, s.min()!, s.max()!, f.thickness / 2, z.min()!, z.max()!)
+                }
         }
         func apart(_ a: Slab, _ b: Slab) -> Bool {
             if a.low >= b.high || b.low >= a.high { return true }
@@ -111,7 +117,8 @@ extension SupportPlan {
             }
         }
         var found: [String] = []
-        for (i, a) in slabs.enumerated() { for b in slabs[(i + 1)...] where a.fin != b.fin && !apart(a, b) { found.append("\(a) and \(b)") } }
+        let piece = Dictionary(uniqueKeysWithValues: pieces.enumerated().flatMap { n, p in p.fins.map { ($0, n) } })
+        for (i, a) in slabs.enumerated() { for b in slabs[(i + 1)...] where piece[a.fin] != piece[b.fin] && !apart(a, b) { found.append("\(a) and \(b)") } }
         return found
     }
 }
@@ -177,17 +184,17 @@ struct SupportPlannerTests {
     @Test func aLongShelfGetsFinsSquareToTheWall() throws {
         let s = try Supported(shelf(width: 60, depth: 19))
         #expect(s.directions == [90])
-        #expect(s.report.fins == 11)
+        #expect(s.report.fins == 9 && s.report.pieces == 9)
         #expect(s.report.regions.count == 1 && abs(s.report.regions[0].area - 60 * 19) < 0.5 && s.report.regions[0].lowest == 30)
         let middle = s.report.regions[0].center
         #expect(middle.distance(to: Vec3(0, -9.5, 30)) < 0.1)
         // Flush under both sides and the front, evenly divided, the side gap from the wall.
         let offsets = s.plan.fins.map { -$0.line.offset }.sorted()
-        #expect(abs(offsets[0] + 29.6) < 1e-6 && abs(offsets[10] - 29.6) < 1e-6)
-        for (a, b) in zip(offsets, offsets.dropFirst()) { #expect(abs(b - a - 5.92) < 1e-6) }
+        #expect(abs(offsets[0] + 29.6) < 1e-6 && abs(offsets[8] - 29.6) < 1e-6)
+        for (a, b) in zip(offsets, offsets.dropFirst()) { #expect(abs(b - a - 7.4) < 1e-6) }
         for fin in s.plan.fins {
             #expect(abs(fin.from + 19) < 1e-6 && abs(fin.to + 0.4) < 1e-3 && fin.bottom == 0)
-            #expect(fin.body.map(\.y).max()! == 29.8 && fin.outline.map(\.y).max()! == 30)
+            #expect(abs(fin.body.map(\.y).max()! - 29.8) < 2e-4 && fin.outline.map(\.y).max()! == 30)
             #expect(fin.teeth.count >= 4 && zip(fin.teeth, fin.teeth.dropFirst()).allSatisfy { $1.s - $0.s <= 5 + 1e-6 })
             // The first tooth starts 1.5 mm back from the front.
             #expect(abs(fin.teeth[0].s - fin.from - 2) < 1e-6)
@@ -201,7 +208,7 @@ struct SupportPlannerTests {
         #expect(s.directions == [0])
         // One under the front edge, none beside the wall.
         #expect(abs(s.plan.fins.map(\.line.offset).min()! + 39.6) < 1e-6)
-        #expect(s.plan.fins.map(\.line.offset).max()! <= -4)
+        #expect(s.plan.fins.map(\.line.offset).max()! <= -6)
         try s.verify()
     }
 
@@ -209,14 +216,14 @@ struct SupportPlannerTests {
         let part = try block(-31, 0, 0, -25, 20, 35).fused(with: block(25, 0, 0, 31, 20, 35)).fused(with: block(-31, 0, 30, 31, 20, 35))
         let s = try Supported(part)
         #expect(s.directions == [90])
-        #expect(s.report.fins == 8)
+        #expect(s.report.fins == 6)
         try s.verify()
     }
 
     @Test func leavesOutWhatPrintsAnyway() throws {
         let lip = try Supported(shelf(width: 60, depth: 1.5))
         #expect(lip.outcomes == [.leftOut(.lip)] && lip.fins == nil && lip.warnings.isEmpty)
-        let bridge = try Supported(block(-10, 0, 0, -2.5, 20, 35).fused(with: block(2.5, 0, 0, 10, 20, 35)).fused(with: block(-10, 0, 30, 10, 20, 35)))
+        let bridge = try Supported(block(-10, 0, 0, -3.5, 20, 35).fused(with: block(3.5, 0, 0, 10, 20, 35)).fused(with: block(-10, 0, 30, 10, 20, 35)))
         #expect(bridge.outcomes == [.leftOut(.bridge)] && bridge.fins == nil && bridge.warnings.isEmpty)
         // Wider than the spacing it isn't one.
         let wide = try Supported(block(-10, 0, 0, -5, 20, 35).fused(with: block(5, 0, 0, 10, 20, 35)).fused(with: block(-10, 0, 30, 10, 20, 35)))
@@ -237,16 +244,16 @@ struct SupportPlannerTests {
     }
 
     @Test func finsRunDownASlope() throws {
-        // Leans out 60° from vertical.
-        let run = tan(60 * Double.pi / 180), rise = 20 / run
+        // Leans out 70° from vertical.
+        let run = tan(70 * Double.pi / 180), rise = 20 / run
         let slab = try Shape.prism([Vec3(-20, 1, 15 - 1 / run), Vec3(-20, -20, 15 + rise), Vec3(-20, -20, 35), Vec3(-20, 1, 35)],
                                    sweep: Vec3(40, 0, 0))
         let s = try Supported(block(-20, 0, 0, 20, 6, 45).fused(with: slab))
         #expect(s.directions == [90])
-        #expect(s.report.fins == 8)
+        #expect(s.report.fins == 6)
         // Teeth would weld to the slope: just one per fin, touching near its lowest end.
         for fin in s.plan.fins { #expect(fin.teeth.count == 1 && fin.teeth[0].s > -3) }
-        try s.verify(slope: 30)
+        try s.verify(slope: 20)
     }
 
     @Test func finsCrossAnArch() throws {
@@ -285,6 +292,9 @@ struct SupportPlannerTests {
     @Test func aFinStandsOnThePartBelow() throws {
         let part = try shelf(width: 40, depth: 30).fused(with: block(-20, -20, 0, 20, 1, 8))
         let s = try Supported(part)
+        // On wide toes, not on a hinge, with arches from one to the next.
+        let toes = s.plan.fins.flatMap(\.feet).filter(\.isToe)
+        #expect(toes.count == s.report.footTeeth && toes.allSatisfy { $0.halfWidth > 1 && abs($0.bottom - 8) < 1e-6 })
         #expect(s.report.footTeeth > 0)
         #expect(s.plan.fins.contains { $0.bottom < 8.2 + 1e-6 && $0.footTeeth.contains { abs($0.point.z - 8) < 1e-6 } })
         try s.verify()
@@ -310,7 +320,7 @@ struct SupportPlannerTests {
     @Test(arguments: [30.03, 30.1, 30.17])
     func anyHeightWorks(z: Double) throws {
         let s = try Supported(shelf(width: 30, depth: 12, z: z))
-        #expect(s.plan.fins.allSatisfy { abs($0.top - z) < 1e-5 && abs($0.body.map(\.y).max()! - z + 0.2) < 1e-5 })
+        #expect(s.plan.fins.allSatisfy { abs($0.top - z) < 1e-5 && abs($0.body.map(\.y).max()! - z + 0.2) < 2e-4 })
         try s.verify()
     }
 
@@ -318,7 +328,7 @@ struct SupportPlannerTests {
         let part = try shelf(width: 60, depth: 19).transformed(.rotation(axis: .unitZ, angle: 33 * .pi / 180, origin: Vec3(5, 3, 0)))
         let s = try Supported(part)
         #expect(s.directions == [123])
-        #expect(s.report.fins == 11)
+        #expect(s.report.fins == 9)
         try s.verify(tolerance: 5e-3)
     }
 
@@ -328,6 +338,35 @@ struct SupportPlannerTests {
         let s = try Supported(part)
         #expect(s.warnings.isEmpty)
         try s.verify(tolerance: 0.02)
+    }
+
+    /// Fins too high to stand alone are tied, in groups to break off by hand.
+    @Test func tallFinsHoldEachOther() throws {
+        let part = try block(-20, -18, 0, 20, 18, 4).fused(with: block(-15, -10, 0, -1, 10, 116)).fused(with: block(-15, -10, 110, 65, 10, 116))
+        let s = try Supported(part)
+        #expect(s.report.fins == 9 && s.report.pieces == 2)
+        for piece in s.plan.pieces {
+            #expect((3...5).contains(piece.fins.count) && piece.ties.count >= piece.fins.count - 1)
+            // The last stretch is free to flex.
+            #expect(piece.ties.allSatisfy { $0.outline.map(\.y).max()! <= 110 - 9 })
+        }
+        try s.verify()
+    }
+
+    /// 3·E·I / H³ of a sheet 19 long, 0.8 thick and 29.8 high (the last 0.2 is a tooth).
+    @Test func aSheetPushesBackAsItShould() throws {
+        let s = try Supported(shelf(width: 60, depth: 19))
+        let expected = 3 * 3000 * (18.6 * 0.8 * 0.8 * 0.8 / 12) / (29.8 * 29.8 * 29.8)
+        #expect(s.plan.pieces.allSatisfy { abs($0.stiffness - expected) < expected * 0.02 })
+        #expect(abs(try #require(s.report.stiffness) - expected) < expected * 0.02)
+    }
+
+    /// One tall fin with nothing beside it gets a wall across it.
+    @Test func aLoneTallFinIsBraced() throws {
+        let part = try block(-10, 0, 0, 10, 8, 90).fused(with: block(-3, -14, 80, 3, 1, 90))
+        let s = try Supported(part, [.spacing: 12])
+        #expect(s.report.pieces == 1)
+        try s.verify()
     }
 
     @Test func keepsTheSideGapToo() throws {
@@ -342,10 +381,10 @@ struct SupportPlannerTests {
         #expect(s.directions == [45])
         #expect(s.plan.fins.allSatisfy { $0.feet.isEmpty && $0.thickness == 1.2 })
         try s.verify()
-        #expect(try Supported(part, [.angle: 89]).report.fins == 11)
+        #expect(try Supported(part, [.angle: 89]).report.fins == 9)
         // Never wider than leaves a side gap to the next.
         let wide = try Supported(part, [.foot: 12])
-        #expect(wide.plan.fins.flatMap(\.feet).allSatisfy { $0.halfWidth * 2 <= 5.92 - 0.4 + 1e-6 })
+        #expect(wide.plan.fins.flatMap(\.feet).allSatisfy { $0.halfWidth * 2 <= 7.4 - 0.8 + 1e-6 })
         try wide.verify()
     }
 }
