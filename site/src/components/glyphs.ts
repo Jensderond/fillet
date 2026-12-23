@@ -148,6 +148,14 @@ export const GLYPHS: Record<string, GlyphDef> = {
       <path class="acc" d="M11 12 L16 9.5 L21 12 L16 14.5 Z"/>
       <path d="M11 12 L16 9.5 L21 12 L16 14.5 Z M11 12 V19 L16 21.5 L21 19 V12 M16 14.5 V21.5"/>`,
   },
+  supports: {
+    // A ledge on a wall, held up by fins that stand on the bed.
+    svg: `
+      <path class="bg" d="M5 5 H28 V11 H11 V27 H5 Z"/>
+      <path class="acc-s" d="M15.5 14.5 V26 M20.75 14.5 V26 M26 14.5 V26" stroke-width="2.6"/>
+      <path d="M5 5 H28 V11 H11 V27 H5 Z"/>
+      <path d="M2.5 27 H29.5"/>`,
+  },
   'agents-mcp': {
     svg: `
       <path class="acc" d="M14 4 C15 11 18 14.5 25 16 C18 17.5 15 21 14 28 C13 21 10 17.5 3 16 C10 14.5 13 11 14 4 Z" stroke-width="1.4"/>

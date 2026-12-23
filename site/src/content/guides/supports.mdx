@@ -1,0 +1,222 @@
+---
+title: "Hold up overhangs with snap-off fins"
+short: "Supports"
+group: "Inspect & Print"
+order: 4
+blurb: "Stand thin fins under an overhang, print the part and snap them off by hand."
+lede: "Some parts hang in the air whichever way you turn them. Fillet can stand thin fins under them, as part of your design. They carry the overhang while it prints, and afterwards you snap them off by hand."
+summary: "The Supports step (tool strip, U, 'Add supports' under Next in the Print check or on a picked underside) stands snap-off fins under overhangs. First see if turning the part, a 45° chamfer or a bridge up to 8 mm does without. The panel: '13 fins carry 3 overhangs' with the weight they add, the teeth and the tallest fin; '2 left out' with the reason; a list of overhangs ('Overhang at 20 mm, left') with a switch each; tap a line to see it from below. Tapping an underside or its fins switches it too. Values: Spacing 8 mm, Thickness 0.8 mm, Direction (automatic, across the slicer's bridging lines), Tooth width 1 mm, Tooth spacing 5 mm, Gap 0.2 mm (one layer of the print's layer height, two for PETG), Foot (automatic), Side gap 0.4 mm, Overhang angle 60°. Export with 'Include supports' on and the slicer's own supports off. Snap off by rocking sideways; tall fins are tied in groups by small arches: outer fin first, foot outwards. A later step that changes the part: 'Supports 1 no longer fits', 'Refit after Hole 1'. Limits: figures with many round overhangs, hollows, visible faces, textures. Numbers come from sliced files, not from prints."
+related: ["print-check-and-export","selecting","section-view","timeline"]
+---
+
+## Check if you need supports
+
+Fins cost plastic, and each one leaves a row of small dots on the face it held. So first see if you can do without.
+
+| The overhang | Do this |
+| --- | --- |
+| Goes away when the part lies on another side | [Lay the part flat](/guides/print-check-and-export/#lay-the-part-flat) on that side. |
+| Is a ledge you may change | Put a 45° [chamfer](/guides/fillet-chamfer-shell/) under it. |
+| Is a narrow ceiling between two walls, up to 8 mm wide | Nothing. The printer bridges it. |
+| Has to stay as it is, such as a deep ledge or a wide ceiling | Add supports. |
+
+<Figure src="/screens/supports/check.png" phoneSrc="/screens/supports/check-phone.png" alt="A wall hook for headphones seen from below: a plate with a wide arm and a small peg on each side. The undersides of the arm and the pegs are red. The Print check warns about Overhangs, 1892.98 mm² need supports, and offers Add supports under Next." caption="This wall hook needs them. On its back the lips would hang in the air, and on its side the arm and the pegs would." />
+
+## Add the fins
+
+Make the fins last, when the part is finished. They're made to fit it.
+
+1. Tap <Ui icon="supports">Supports</Ui> in the tool strip, or press <Keys combo="U" />.
+2. Look at the fins from all sides. Blue lines mark what they hold up.
+3. Tap **Done**. The Print check now says **Carried by Supports**.
+
+Fillet finds the overhangs of every body you can see. It chooses where the fins stand and which way they run.
+
+<Figure src="/screens/supports/fins.png" phoneSrc="/screens/supports/fins-phone.png" alt="The wall hook with green fins under its arm and pegs. The Supports 1 inspector reads 13 fins carry 3 overhangs, 2 left out, and lists three overhangs, each with its switch on." caption="Seven fins under the arm, and three under each peg." />
+
+You can also start from what you're looking at:
+
+- **From the Print check.** When it says your overhangs need supports, tap **Add supports** under **Next**.
+- **From an underside.** Tap the face that hangs in the air, then tap **Add supports** under **Next**. Only that overhang gets fins.
+
+<Figure narrow caption="Add supports in the Print check, and after you tap an underside.">
+  <div class="fig-duo">
+    <Shot src="/screens/supports/add-print-check.png" alt="The Print check: Fits the bed, Overhangs with a warning, Watertight, and Add supports under Next." />
+    <Shot src="/screens/supports/add-underside.png" alt="The inspector for a flat face of 1400 mm². Under Next: Sketch on this face, Drill holes in this face, Lay flat on the bed and Add supports." />
+  </div>
+</Figure>
+
+The fins are a body of their own, shown in green in the view and in the browser. Your part keeps its exact shape.
+
+<Note>On a Mac, click where this guide says tap. **Design › Supports** starts the step too.</Note>
+
+## Read the panel
+
+The top of the inspector tells you what Fillet did.
+
+<div class="split">
+<div>
+
+- **13 fins carry 3 overhangs.** Below it: the weight the fins add in PLA, the number of teeth that touch the part, and the tallest fin.
+- **2 left out.** Overhangs that print fine without fins, and why. On this hook they're the tops of the screw holes: narrow enough to bridge.
+- **Overhang at 40 mm.** Each overhang has a line, with its height above the bed and its number of fins. Tap the line to see that overhang from below.
+
+An amber triangle marks an overhang that needs fins but couldn't get any. The line says why, such as **Leaves no room for a fin**. Turn the part, or change its shape there.
+
+</div>
+<Figure src="/screens/supports/panel.png" alt="The top of the Supports inspector: 13 fins carry 3 overhangs, adds 9.8 g, 60 teeth, tallest 40 mm. 2 left out, they are narrow enough to bridge. Hold up: All overhangs. The list has Overhang at 20 mm, left, with 3 fins, Overhang at 20 mm, right, with 3 fins, and Overhang at 40 mm with 7 fins." caption="Every overhang has its own line and switch." />
+</div>
+
+## Choose which overhangs to hold up
+
+A new step holds up everything that needs it. Take the fins away where you'd rather go without.
+
+1. In the list, turn off the switch of an overhang. Or tap its fins in the view.
+2. Changed your mind? Turn the switch on again, or tap the bare underside.
+3. To hold up everything again, tap **All overhangs**.
+
+<Figure src="/screens/supports/picked.png" phoneSrc="/screens/supports/picked-phone.png" alt="The wall hook with fins under the arm only. In the inspector, Hold up is set to Picked, 1 of 3 overhangs is held up, and the two at 20 mm are switched off and say Left without fins." caption="Only the arm gets fins. The two pegs are switched off." />
+
+The setting also matters later. With **All overhangs**, a new overhang gets fins as soon as an earlier step makes one. With **Picked**, the fins stay under what you chose.
+
+## Tune the fins
+
+A new step suits PLA, a 0.4 mm nozzle and 0.2 mm layers. If you print with other layers or another material, change the gap. The rest can usually stay as it is.
+
+### Match the gap to your layers
+
+A fin doesn't touch the part, except at its teeth. Between them is a gap of one layer, so the overhang lands on the fin without sticking to it.
+
+<Figure src="/screens/supports/teeth.png" alt="Close-up of the arm's lower edge, grey, just above the top of a green fin. Small green teeth cross the dark gap between them." caption="The top of a fin, close up. Small teeth cross the gap and hold the fin to the part." />
+
+<div class="split">
+<div>
+
+A slicer can't print half a layer. So set **Gap** to the layer height you print with:
+
+| You print | Set Gap to |
+| --- | --- |
+| PLA, 0.2 mm layers | 0.2 mm, as it is |
+| PLA, other layers | One layer, such as 0.28 mm |
+| PETG, 0.2 mm layers | Two layers: 0.4 mm. PETG sticks harder. |
+
+With a gap smaller than a layer, the slicer can fuse the fins to your part. With a much larger one it leaves more layers of air, and the overhang sags further.
+
+</div>
+<Figure src="/screens/supports/panel-teeth.png" alt="The Snapping off section of the inspector: a drawing of a fin that names the part, the fin, a tooth, the gap and the foot, with Tooth width 1 mm, Tooth spacing 5 mm and Gap 0.2 mm below it." caption="The drawing in the panel names the parts of a fin." />
+</div>
+
+<Tip title="Use a parameter">Make a [parameter](/guides/parameters/) named `layer`, and type `layer` as the gap. For PETG, type `2*layer`.</Tip>
+
+### Space the fins
+
+<div class="split">
+<div>
+
+The first layer of the overhang has to cross the air from fin to fin. Fins closer together leave a smoother underside, but take more plastic.
+
+| Spacing | Crosses at most | Fins weigh |
+| --- | --- | --- |
+| 5 mm | 4.2 mm | 7.1 g |
+| 8 mm | 6.6 mm | 5.0 g |
+| 10 mm | 9.1 mm | 3.9 g |
+
+<Note>Measured in Bambu Studio's sliced files, for a shelf 60 mm wide, 19 mm deep and 30 mm up.</Note>
+
+</div>
+<Figure src="/screens/supports/panel-fins.png" alt="The Fins section of the inspector: Spacing 8 mm, Thickness 0.8 mm, and Direction set to Automatic: 0° (left to right), across the slicer's bridging lines." />
+</div>
+
+### Fix what goes wrong
+
+| When | Change |
+| --- | --- |
+| The underside sags between the fins | A smaller **Spacing** |
+| Fins are hard to snap off | A larger **Tooth spacing**, such as 8 mm |
+| Fins let go while they print | A larger **Tooth width**, or a smaller **Tooth spacing** |
+| Fins come loose from the bed | A wider **Foot** |
+| Your slicer's preview shows the overhang's lines running along the fins | **Direction**, turned by 90°. Fins have to cross those lines. |
+| Gentler slopes need fins too | A smaller **Overhang angle**. Only what leans out further than this gets fins. |
+
+Leave **Thickness** at 0.8 mm for a 0.4 mm nozzle. That's exactly two lines, and thinner fins print badly or not at all. Once you've changed a value, **Reset to defaults** near the bottom of the panel puts them all back.
+
+## Print the part
+
+The fins go along in the export, so your slicer doesn't have to add anything.
+
+1. Tap the Export button in the toolbar. Check that **Include supports** has a tick, then tap **3MF**.
+2. In your slicer, turn supports **off**. If they're on, it puts its own between the fins.
+3. Print with the layer height you set as the gap.
+
+<Figure src="/screens/supports/export-menu.png" maxWidth={440} alt="The Export menu: 3MF, STL and STEP. Below them, Turn the slicer's own supports off, and Include supports with a tick." caption="With Include supports off, you export the part alone." />
+
+Keep the part and its fins together as one object. If you split them in the slicer, it no longer sees that the overhang is held up.
+
+This is what the wall hook takes in Bambu Studio, on an A1 mini with PLA and 0.2 mm layers:
+
+| Supports | Time | Filament |
+| --- | --- | --- |
+| None. Bambu Studio warns about the overhangs. | 52 min | 23 g |
+| **Fillet's fins** | **1 h 6 min** | **33 g** |
+| Bambu Studio's tree supports | 1 h 20 min | 29 g |
+| Bambu Studio's normal supports | 1 h 9 min | 39 g |
+
+<Note>These are the slicer's estimates. How a fin snaps and what mark it leaves depends on your printer and filament, so print a small piece first.</Note>
+
+## Snap the fins off
+
+Take the part off the bed and let it cool down.
+
+1. Hold the part in one hand and an outer fin in the other.
+2. Rock the fin sideways, about its top edge, until its teeth let go.
+3. Work inwards, one fin at a time.
+4. Scrape the dots off with a knife.
+
+### Take tied fins apart
+
+A tall, thin fin would sway while it prints. So Fillet ties tall fins together with small arches, in groups. Each arch bends and breaks when you pull a fin away from its neighbour.
+
+<Figure maxWidth={720} caption="Seven fins under a taller hook, tied in a group of three and a group of four. Start at the outside, at the foot.">
+  <div class="fig-anno">
+    <Shot src="/screens/supports/tied.png" maxWidth={720} alt="A tall wall hook from the side. Seven green fins stand under its arm. Small arches join the outer three and the inner four, with an open space between the two groups. An arrow at the foot of the outer fin points away from the group." />
+    <svg viewBox="0 0 1560 1536" aria-hidden="true">
+      <path d="M432 1384 H272 M326 1330 L272 1384 L326 1438" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M432 1384 H272 M326 1330 L272 1384 L326 1438" fill="none" stroke="#f26419" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  </div>
+</Figure>
+
+1. Take the outer fin of a group by its foot.
+2. Pull the foot outwards, away from the group. Its arches break one by one.
+3. Rock the loose fin until its teeth let go.
+4. Do the same with the next fin.
+
+Don't push a whole group over at once. That takes much more force, and it can crack a thin arm.
+
+## Change the part later
+
+Supports is a step on the [timeline](/guides/timeline/). Change a parameter or an earlier step, and Fillet makes the fins again to fit.
+
+A step you add after the fins is different. The fins still fit the part as it was, so the Print check says **Supports 1 no longer fits**. Under **Next**, tap **Refit after** and the step's name. This moves the Supports step behind the new one, and the fins fit again.
+
+<Figure src="/screens/supports/stale.png" phoneSrc="/screens/supports/stale-phone.png" alt="The wall hook with a new hole through its arm. The Print check says Supports 1 no longer fits, Hole 1 came after it. Under Next it offers Refit after Hole 1." caption="A hole through the arm came after the fins. One tap puts it right." />
+
+The same goes for a part you turn or move after you added the fins.
+
+## Know when to use something else
+
+- **Figures with many round overhangs.** A character with a chin, arms and folds needs a fence of fins. Your slicer's tree supports can take less time and filament there. Slice it both ways and compare.
+- **Hollows.** Fins can't come out of a closed space. Fillet leaves such an overhang without fins and says so. Split the part instead.
+- **Faces that have to look perfect.** Turn them up or upright, so no fin touches them.
+- **Textured faces.** A texture can reach across the gap and stick to the fins. Leave it off the faces that need them.
+
+## Questions and answers
+
+<FAQ>
+  <QA q="Why does Fillet say this face prints without support?">It leans out less than the step's **Overhang angle**, or it faces up. Turn the part over and tap an underside.</QA>
+  <QA q="The Print check says Gentle overhangs. Do I need fins?">Usually not. Those faces lean out between 45° and 60°, which most printers manage. If yours doesn't, set a smaller **Overhang angle** in the Supports step.</QA>
+  <QA q="My slicer still warns about an overhang.">Check that **Include supports** was on when you exported. Then open the Supports step and look for an amber triangle or a switch that's off.</QA>
+  <QA q="Where did the fins go in my export?">You hid them. Turn on **Include supports** in the Export menu, and they show again.</QA>
+  <QA q="Can I round or drill a fin?">No. Fins change through their step. Tap one, then tap **Edit Supports 1**.</QA>
+  <QA q="How do I get rid of the fins?">Delete the Supports step on the timeline. To print once without them, turn off **Include supports**.</QA>
+</FAQ>
