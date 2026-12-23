@@ -230,6 +230,8 @@ struct SupportsToolTests {
         #expect(design["bodies"]?.array?.map { $0["snap_off_fins"] } == [nil, true])
         #expect(check["open_overhang_area_mm2"] == 0 && check["overhang_area_mm2"] == 1100)
         #expect(check["overhangs"]?.array?.map { $0["carried_by"] } == ["Fins"])
+        #expect(check["needs_supports"] == false && check["carried_overhang_area_mm2"] == 1100 && check["next"] == nil && check["overhang_angle"] == 60)
+        #expect(r["supports"]?["pla_grams"]?.number ?? 0 > 1 && r["supports"]?["hold"] == nil && r["supports"]?["stiffness"] == nil)
         #expect(all["body_names"] == ["Shelf", "Fins"] && all["fins_left_out"] == nil)
         #expect(part["fins_left_out"] == ["Fins"] && bare["fins_left_out"] == ["Fins"])
     }
@@ -266,9 +268,9 @@ struct SupportsReportingTests {
         let r = Report.supports(report, sample.resolver)
         #expect(r["fins"] == 2 && r["teeth"] == 10 && r["tallest_mm"] == 24.8 && r["foot_teeth"] == nil)
         #expect(r["directions"] == [90] && r["foot_mm"] == 3 && r["overhangs_note"] == nil)
+        #expect(["pieces", "tied_groups", "hold", "stiffness", "bare_spots"].allSatisfy { r[$0] == nil })
         (report.directions, report.footWidths, report.footTeeth) = ([0, 30, 60, 90, 120], 3...4.62, 4)
         let star = Report.supports(report, sample.resolver)
-        #expect(["pieces", "tied_groups", "hold", "stiffness", "bare_spots"].allSatisfy { r[$0] == nil })
         #expect(star["directions"] == "5 directions, a star" && star["foot_mm"] == [3, 4.6] && star["foot_teeth"] == 4)
         #expect(r["carried_area_mm2"] == 1100 && r["unsupported_area_mm2"] == 95.6)
         let overhangs = try #require(r["overhangs"]?.array)
@@ -279,8 +281,6 @@ struct SupportsReportingTests {
         #expect(overhangs[3]["prints_without_fins"] == true && overhangs[3]["try"] == nil)
     }
 
-    @Test func keepsLongListsShort() async throws {
-        var sample = try await FinnedShelf()
     /// What an agent can act on: what comes off, what it weighs, where a fin is missing, what may fall over.
     @Test func saysWhatToBreakOffAndWhatIsWeak() async throws {
         let sample = try await FinnedShelf()
@@ -299,6 +299,8 @@ struct SupportsReportingTests {
         #expect(weak["bare_spots"]?.array?.count == 8 && weak["bare_spots_note"] == "8 of 12")
     }
 
+    @Test func keepsLongListsShort() async throws {
+        var sample = try await FinnedShelf()
         sample.report((0..<30).map { sample.region(.leftOut(.lip), faces: Array(0..<(20 + $0)), area: Double($0)) } + [sample.region(.leftOut(.noRoom), area: 5)])
         let r = Report.supports(try #require(sample.model.supports[sample.step]), sample.resolver)
         let overhangs = try #require(r["overhangs"]?.array)
@@ -349,6 +351,7 @@ struct SupportsReportingTests {
         // Without its fins, hidden or not asked for, the ceiling is open again.
         let bare = sample.check([part])
         #expect(bare["open_overhang_area_mm2"] == 1100 && bare["overhangs"]?.array?.first?["carried_by"] == nil)
+        #expect(bare["needs_supports"] == true && bare["fins_left_out"] == ["Fins"] && bare["next"]?.string?.contains("show it") == true)
         let volume = try #require(r["volume_mm3"]?.number), bareVolume = try #require(bare["volume_mm3"]?.number)
         #expect(volume > bareVolume)
 
@@ -357,7 +360,9 @@ struct SupportsReportingTests {
         let bridge = sample.check()
         #expect(bridge["overhang_area_mm2"] == 0 && bridge["overhangs"] == nil)
         sample.report([sample.region(.leftOut(.noRoom))])
-        #expect(sample.check()["open_overhang_area_mm2"] == 1100)
+        let short = sample.check()
+        #expect(short["open_overhang_area_mm2"] == 1100 && short["overhangs"]?.array?.first?["left_out"] == "leaves no room for a fin")
+        #expect(short["next"]?.string?.contains("get_feature") == true)
         // The part has changed since: its faces are numbered anew and may have moved off the fins.
         sample.report([sample.region(.carried(fins: 2))])
         let i = try #require(sample.model.bodies.firstIndex { $0.ref == sample.shelf })
@@ -367,25 +372,43 @@ struct SupportsReportingTests {
         #expect(changed["open_overhang_area_mm2"] == 1100 && changed["overhang_angle"] == 45)
     }
 
-    /// Once a step has looked from 55°, what leans out less isn't counted: the answer says so,
-    /// instead of claiming to have counted from 45°.
-    @Test func thePrintCheckCountsFromTheAngleOfTheFins() async throws {
+    @Test func thePrintCheckSaysWhenFinsNoLongerFit() async throws {
+        let c = try await FinnedShelf().client
+        try await c.ok("fillet", ["name": "Round", "body": "Shelf", "radius": 2, "edges": ["type": "line", "parallel_to": [0, 0, 1], "extreme": "-y"]])
+        let stale = try await c.ok("check_print")
+        #expect(stale["fins_no_longer_fit"] == [["fins": "Fins", "changed_by": "Round"]] && stale["needs_supports"] == true)
+        #expect(stale["next"]?.string?.contains("delete “Fins” and add it again") == true)
+        try await c.ok("delete_feature", ["feature": "Fins"])
+        try await c.ok("supports", ["name": "Fins"])
+        let fresh = try await c.ok("check_print")
+        #expect(fresh["fins_no_longer_fit"] == nil && fresh["needs_supports"] == false && fresh["next"] == nil)
+    }
+
+    /// What leans out between 45° and 60° is no alarm, with or without a step that found nothing to do.
+    /// Once fins stand from 60°, what leans out less isn't counted, and the answer says so.
+    @Test func thePrintCheckTellsGentleOverhangsApart() async throws {
         let c = Client()
         // An underside 50° from upright.
         try await c.ok("create_sketch", ["name": "Profile", "plane": "xz", "shapes": [["type": "polyline", "closed": true,
                                          "vertices": [[0, 0], [10, 0], [10, 40], ["-20 * tan(50deg)", 40], ["-20 * tan(50deg)", 30], [0, 10]]]]])
         try await c.ok("extrude", ["name": "Wedge", "sketch": "Profile", "distance": 20])
         let before = try await c.ok("check_print")
-        #expect(before["overhang_angle"] == 45 && before["open_overhang_area_mm2"]?.number ?? 0 > 500)
+        #expect(before["overhang_angle"] == 45 && before["gentle_overhang_area_mm2"]?.number ?? 0 > 500)
+        #expect(before["needs_supports"] == false && before["open_overhang_area_mm2"] == 0 && before["next"] == nil)
+        #expect(before["overhangs"]?.array?.map { $0["prints_without_fins"] } == [true])
         let r = try await c.ok("supports", ["name": "Fins"])
         #expect(r["supports"]?["fins"] == 0 && r["design"]?["warnings"]?.array?.count == 1)
+        #expect(try await c.ok("check_print") == before)
+        #expect(try await c.ok("check_print", ["overhang_angle": 60])["overhang_area_mm2"] == 0)
+        // The bar's fins look at the wedge too, and leave its underside alone.
+        try await c.ok("primitive", ["kind": "box", "dimensions": [10, 60, 5], "at": [5, 0, 40], "name": "Bar", "operation": "join", "targets": "Wedge"])
+        let bar = try await c.ok("check_print")
+        #expect(bar["needs_supports"] == true && bar["next"]?.string?.contains("`supports`") == true)
+        let faces = try #require(bar["overhangs"]?.array)
+        #expect(faces.first?["prints_without_fins"] == nil && faces.last?["prints_without_fins"] == true && faces.count > 1)
+        try await c.ok("supports", ["name": "Under the bar"])
         let after = try await c.ok("check_print")
-        #expect(after["overhang_angle"] == 60 && after["open_overhang_area_mm2"] == 0 && after["overhangs"] == nil)
-        // The step never looked at this one, which leans out as far.
-        try await c.ok("mirror", ["name": "Twin", "bodies": "Wedge", "plane": "xz", "merge": false])
-        let twin = try await c.ok("check_print")
-        #expect(twin["overhang_angle"] == 45 && twin["open_overhang_area_mm2"] == before["open_overhang_area_mm2"])
-        #expect(try await c.ok("check_print", ["overhang_angle": 60])["overhang_angle"] == 60)
+        #expect(after["overhang_angle"] == 60 && after["open_overhang_area_mm2"] == 0 && after["gentle_overhang_area_mm2"] == 0)
     }
 
     @Test func whatLeansOutOnTheFinsIsMeantTo() async throws {

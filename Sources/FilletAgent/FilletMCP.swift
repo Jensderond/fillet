@@ -263,8 +263,15 @@ struct FilletTools {
     private var checkPrint: MCPTool {
         MCPTool(
             name: "check_print", title: "Check printability",
-            description: "Print check for the visible bodies (or just `bodies`) on the selected printer: fits on the bed, size, overhang area beyond the angle and the faces it is on (largest first: where, and how steep), watertightness (open and non-manifold edge counts), PLA grams if printed solid. With a Supports step, open_overhang_area_mm2 is what nothing holds up: `carried_by` marks the faces its fins carry, listed last, and what the step left out because it prints anyway isn't counted (get_feature lists it).",
-            inputSchema: Self.object(["overhang_angle": Self.number("Overhang threshold in degrees from vertical (default 45, or the angle of the Supports step that looked at these bodies)"),
+            description: """
+                Print check for the visible bodies (or just `bodies`) on the selected printer: fits on the bed, size, overhangs, \
+                watertightness (open and non-manifold edge counts), PLA grams if printed solid. `needs_supports` is the verdict on \
+                the overhangs, `next` what to do about them. open_overhang_area_mm2 leans out more than 60° with nothing under it: \
+                aim for 0. gentle_overhang_area_mm2, from `overhang_angle` up to 60°, usually prints without supports. \
+                carried_overhang_area_mm2 rests on the fins of a Supports step. `overhangs` lists the faces in that order, largest \
+                first: where, and how steep. fins_no_longer_fit: a later step changed the part. fins_left_out: hidden or not named.
+                """,
+            inputSchema: Self.object(["overhang_angle": Self.number("Count overhangs from this angle, in degrees from vertical (default 45, or the angle fins were made for)"),
                                       "bodies": Self.outputBodies]),
             readOnly: true
         ) { args in

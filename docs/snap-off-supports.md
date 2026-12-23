@@ -6,6 +6,7 @@ part prints with the slicer's own supports off, and they break off by hand after
 This page says what the fins look like and why, how Fillet decides where they go, and how the step
 fits the rest of the app. Numbers are for a 0.4 mm nozzle, 0.2 mm layers and PLA. "Measured" means
 sliced with Bambu Studio 02.09.02.65 on the "0.20mm Standard @BBL A1M" profile, not printed.
+`Benchmarks/supports/calibration` is a small print that shows how the fins really hold and break.
 
 ## The fin
 
@@ -153,7 +154,9 @@ the design alone, and warns. *Export without supports* leaves the body out.
 ## The print check
 
 An overhang that fins carry is no longer a problem, so the check counts it apart: "carried by Supports"
-instead of an overhang. What the step left out because it prints anyway doesn't count either.
+instead of an overhang. What the step left out because it prints anyway doesn't count either. The app
+and `check_print` give the same verdict (`EvaluatedModel.overhangVerdict`): past 60° something has to be
+under it, from 45° to 60° it usually prints without.
 
 A texture's relief is added to the mesh after the fins are made for the plain shape, and knitting 0.6 mm
 deep closes a 0.2 mm gap. The step warns when a face it carries has a texture.

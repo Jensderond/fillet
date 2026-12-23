@@ -21,6 +21,8 @@ public struct OverhangVerdict: Sendable {
     public var carried = 0.0
     /// Per body, the faces with some of ``open`` or ``gentle``.
     public var faces: [BodyRef: Set<Int>] = [:]
+    /// The ones in ``faces`` with some of ``open``.
+    public var openFaces: [BodyRef: Set<Int>] = [:]
     /// The largest face with some of ``open``, or else of ``gentle``: where to look.
     public var worst: Place?
 
@@ -94,7 +96,10 @@ extension EvaluatedModel {
             sums[Face(body: body, face: face)] = sum
         }
         verdict.bare = bare.sorted { ($0.area, $1.lowest) > ($1.area, $0.lowest) }
-        for (at, _) in sums { verdict.faces[at.body, default: []].insert(at.face) }
+        for (at, sum) in sums {
+            verdict.faces[at.body, default: []].insert(at.face)
+            if sum.open > 0 { verdict.openFaces[at.body, default: []].insert(at.face) }
+        }
         verdict.worst = sums.max { ($0.value.open, $0.value.gentle, $1.key.face) < ($1.value.open, $1.value.gentle, $0.key.face) }.map { at, sum in
             OverhangVerdict.Place(body: at.body, center: Vec3(sum.middle / (sum.open + sum.gentle)), area: sum.open + sum.gentle)
         }
