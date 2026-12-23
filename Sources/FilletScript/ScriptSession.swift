@@ -36,10 +36,18 @@ public final class ScriptSession: @unchecked Sendable {
     /// Told about every tool that ran, right after it did.
     public typealias Observer = @Sendable (ToolInfo, JSONValue) -> Void
 
-    private let context: JSContext
+    /// The engine, made by the first run on the script's own thread.
+    ///
+    /// A script keeps the engine locked, also while it waits for a tool. The thread that made the
+    /// engine needs that lock too: for JavaScriptCore's clean-up timers, and to release the values it
+    /// still holds. The main thread would then wait for ever, since most tools need it to finish.
+    /// A script's thread never gets to the timers; garbage is still collected as a script makes more.
+    private lazy var context = makeContext()
     private let toolbox: Toolbox
-    private let write: @Sendable (Stream, String) -> Void
+    private let arguments: [String]
     private let computeLimit: Double
+    private let reportsSteps: Bool
+    private let write: @Sendable (Stream, String) -> Void
     private let observer = Mutex<Observer?>(nil)
     private var show: JSValue?
     private var runs = 0
@@ -66,16 +74,21 @@ public final class ScriptSession: @unchecked Sendable {
     public init(_ toolbox: Toolbox, arguments: [String] = [], computeLimit: Double = 30, reportsSteps: Bool = false,
                 write: @escaping @Sendable (Stream, String) -> Void) {
         self.toolbox = toolbox
-        self.write = write
+        self.arguments = arguments
         self.computeLimit = computeLimit
-        context = JSContext(virtualMachine: JSVirtualMachine())
+        self.reportsSteps = reportsSteps
+        self.write = write
+    }
+
+    private func makeContext() -> JSContext {
+        let context = JSContext(virtualMachine: JSVirtualMachine())!
         context.name = "Fillet script"
         ExecutionLimit.set(computeLimit, on: context)
 
         let call: @convention(block) (String, String) -> String = { [unowned self] tool, arguments in
             self.call(tool, arguments).serialized()
         }
-        let out: @convention(block) (Bool, String) -> Void = { isError, text in write(isError ? .error : .output, text) }
+        let out: @convention(block) (Bool, String) -> Void = { [write] isError, text in write(isError ? .error : .output, text) }
         let help: @convention(block) (String) -> String = { [toolbox] name in
             do { return try toolbox.tool(name).help } catch { return "\(error)" }
         }
@@ -85,6 +98,7 @@ public final class ScriptSession: @unchecked Sendable {
             toolbox.tools.map(\.name), arguments, !reportsSteps ? [] : toolbox.tools.filter { !$0.readOnly }.map(\.name),
         ])
         assert(context.exception == nil, "\(String(describing: context.exception))")
+        return context
     }
 
     /// Runs `source` and returns its last expression as text, nil when it has no value.
@@ -93,7 +107,11 @@ public final class ScriptSession: @unchecked Sendable {
     public func run(_ source: String, from firstLine: Int = 1) async throws -> String? {
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<String?, any Error>) in
             // A thread of its own: tool calls block it, and scripts may recurse deeper than a pool thread's stack.
-            let thread = Thread { c.resume(with: Result { try self.evaluate(source, firstLine) }) }
+            let thread = Thread {
+                // Lets go of its values before the next run, on another thread, can start.
+                let result = autoreleasepool { Result { try self.evaluate(source, firstLine) } }
+                c.resume(with: result)
+            }
             thread.name = "Fillet script"
             thread.stackSize = 8 << 20
             thread.start()

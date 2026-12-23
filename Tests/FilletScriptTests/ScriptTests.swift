@@ -163,6 +163,89 @@ struct ScriptTests {
     }
 }
 
+@Suite("Scripts and the thread they come from")
+struct ScriptThreadTests {
+    /// Stands in for the main thread: one with a run loop, but of this test's own. Nothing else stops when it gets stuck.
+    private final class LoopThread: @unchecked Sendable {
+        private let loop: CFRunLoop
+
+        init() async {
+            loop = await withCheckedContinuation { (c: CheckedContinuation<CFRunLoop, Never>) in
+                Thread.detachNewThread {
+                    RunLoop.current.add(NSMachPort(), forMode: .default)  // without anything to wait for, the loop would end
+                    c.resume(returning: CFRunLoopGetCurrent())
+                    CFRunLoopRun()
+                }
+            }
+        }
+
+        func perform(_ work: @escaping @Sendable () -> Void) {
+            CFRunLoopPerformBlock(loop, CFRunLoopMode.defaultMode.rawValue, work)
+            CFRunLoopWakeUp(loop)
+        }
+
+        func stop() { CFRunLoopStop(loop) }
+    }
+
+    /// Takes a second, then answers whether `thread` still responds.
+    private struct SlowTool: ToolCaller {
+        let thread: LoopThread
+        let started = DispatchSemaphore(value: 0)
+
+        func tools() -> [ToolInfo] {
+            [ToolInfo(name: "wait", title: "Wait", description: "", inputSchema: ["type": "object", "properties": [:]], readOnly: true)]
+        }
+
+        func call(_ tool: String, _ arguments: JSONValue) async throws -> ToolResult {
+            started.signal()
+            try await Task.sleep(for: .seconds(1))
+            let responds = Mutex(false)
+            thread.perform { responds.withLock { $0 = true } }
+            // It gives up in the end, and lets the script and a thread that waits for it go on.
+            for _ in 0..<1000 where !responds.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
+            return .json(["thread_responds": .bool(responds.withLock { $0 })])
+        }
+    }
+
+    /// The garbage sets JavaScriptCore's clean-up timers, which go off while the tool works and wait for the
+    /// script. On the thread that made the session, often the main one, they'd keep tools from finishing.
+    @Test func cleaningUpLeavesThatThreadFree() async throws {
+        let thread = await LoopThread()
+        defer { thread.stop() }
+        let toolbox = try await Toolbox(SlowTool(thread: thread))
+        let session = await withCheckedContinuation { c in
+            thread.perform { c.resume(returning: ScriptSession(toolbox) { _, _ in }) }
+        }
+        let responds = try await session.run("""
+            let garbage = [];
+            for (let i = 0; i < 200000; i++) garbage.push({ i, text: "x" + i });
+            garbage = null;
+            fillet.wait().thread_responds
+            """)
+        #expect(responds == "true")
+    }
+
+    /// Whatever making the session leaves on that thread is released while the tool works.
+    @Test func lettingGoLeavesThatThreadFree() async throws {
+        let thread = await LoopThread()
+        defer { thread.stop() }
+        let tool = SlowTool(thread: thread)
+        let toolbox = try await Toolbox(tool)
+        let responds = try await withCheckedThrowingContinuation { c in
+            thread.perform {
+                autoreleasepool {
+                    let session = ScriptSession(toolbox) { _, _ in }
+                    Task.detached {
+                        do { c.resume(returning: try await session.run("fillet.wait().thread_responds")) } catch { c.resume(throwing: error) }
+                    }
+                    tool.started.wait()
+                }
+            }
+        }
+        #expect(responds == "true")
+    }
+}
+
 @Suite("Reporting steps in the REPL")
 @MainActor
 struct StepLineTests {

@@ -18,8 +18,7 @@ struct SupportsBenchTests {
 
     /// Whatever stands by itself pushes back at its top with 0.15 N/mm at least, or the nozzle moves it.
     @Test(arguments: parts) func nothingSways(part: String) async throws {
-        // The script makes the part, the fins come after it: a script that waits long for a tool can
-        // lock up with JavaScriptCore's own timers on the main thread.
+        // The script makes the part, the fins come after it, without the meshes a tool would make for the view.
         let b = try await Bench()
         try await b.session.run(String(contentsOf: Self.folder.appendingPathComponent(part), encoding: .utf8))
         var design = b.workspace.document
