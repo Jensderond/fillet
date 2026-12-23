@@ -147,8 +147,11 @@ extension DesignSession {
             message = Self.lastOverhang
             return
         }
-        s.faces = faces
-        shownOverhang = nil
+        // All of them on is "All overhangs" again, which also takes in ones the part gets later.
+        let switched = Set(overhangs.map(\.id))
+        let allOn = supportedOverhangs.allSatisfy { switched.contains($0.id) ? on : $0.isOn }
+        s.faces = allOn ? [] : faces
+        shownOverhangs = []
         updateEditing { $0.kind = .supports(s) }
     }
 
@@ -227,12 +230,12 @@ extension DesignSession {
 
     // MARK: Showing one
 
-    /// Looks at an overhang from below and outlines it alone, so a line in the list can be found on
-    /// the part. A second time the others are outlined again.
-    func show(_ overhang: SupportedOverhang) {
-        guard shownOverhang != overhang.region else { shownOverhang = nil; return }
-        shownOverhang = overhang.region
-        lookUp(at: overhang.region.center, size: overhang.region.area.squareRoot())
+    /// Looks at overhangs from below and outlines them alone, so a line in the panel can be found on
+    /// the part. A second time the ones with fins are outlined again.
+    func show(_ regions: [SupportsReport.Region]) {
+        guard shownOverhangs != regions, let bounds = Bounds3(points: regions.map(\.center)) else { shownOverhangs = []; return }
+        shownOverhangs = regions
+        lookUp(at: bounds.center, size: max(bounds.size.length, regions.map(\.area).max()?.squareRoot() ?? 0))
     }
 }
 

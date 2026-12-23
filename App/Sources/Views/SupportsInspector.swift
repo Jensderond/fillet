@@ -30,7 +30,8 @@ struct SupportsInspector: View {
         }
         // A step that failed or found nothing says so in the header; there is nothing to sum up then.
         if updating || report?.regions.isEmpty == false {
-            SupportsSummary(report: report, grams: session.finGrams(of: session.editing?.feature), updating: updating)
+            SupportsSummary(report: report, grams: session.finGrams(of: session.editing?.feature), updating: updating,
+                            shown: session.shownOverhangs, show: session.show)
                 .onScrollVisibilityChange(threshold: 0.3) { showsSummary = $0 }
         }
         overhangs(s, updating: updating)
@@ -51,13 +52,8 @@ struct SupportsInspector: View {
             ForEach(section.values) { value in
                 if value.defaultValue == nil {
                     automatic(value, s, report, in: section)
-                } else if let note = value.note {
-                    VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                        field(value, s, in: section)
-                        Text(note).font(Theme.caption).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-                    }
                 } else {
-                    field(value, s, in: section)
+                    noted(value, s, in: section)
                 }
             }
         }
@@ -83,6 +79,9 @@ struct SupportsInspector: View {
                     set(x)
                 }
             }
+            Text(s.faces.isEmpty ? "Overhangs the part gets later are held up too." : "Only the ones switched on, whatever the part gets later.")
+                .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                .fixedSize(horizontal: false, vertical: true)
             let rows = session.supportedOverhangs
             if !rows.isEmpty { OverhangList(session: session, rows: rows, updating: updating) }
             // Started on some of the bodies: say so, with a way to take the rest along.
@@ -94,6 +93,7 @@ struct SupportsInspector: View {
                     Button("All bodies") { var x = s; x.bodies = []; set(x) }.buttonStyle(InlineButtonStyle())
                 }
             }
+            noted(.angle, s, in: nil)
         }
     }
 
@@ -123,9 +123,19 @@ struct SupportsInspector: View {
         .help(value.helpWithRange)
     }
 
+    /// A field, with what to set it to when its name doesn't say.
+    @ViewBuilder private func noted(_ value: SupportsValue, _ s: Supports, in section: SupportsSection?) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            field(value, s, in: section)
+            if let note = value.note {
+                Text(note).font(Theme.caption).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     /// Typed key by key, so it waits for a pause like a texture's values: every "2" on the way to
     /// "20" would build a forest of fins nobody wants.
-    private func field(_ value: SupportsValue, _ s: Supports, in section: SupportsSection, label: String? = nil) -> some View {
+    private func field(_ value: SupportsValue, _ s: Supports, in section: SupportsSection?, label: String? = nil) -> some View {
         ExprField(label: label ?? value.name, value: s[value] ?? Expr(value.typedStart), kind: value.kind, labelWidth: 112,
                   evaluator: ev, range: value.range, onCommit: { session.recomputeIfSettling() }) { e in
             changed = section
@@ -167,7 +177,7 @@ private enum SupportsSection: CaseIterable {
 
 private extension SupportsValue {
     /// Where the inspector shows it. A switch, so a value added to the model can't be forgotten here.
-    var place: (section: SupportsSection, order: Int) {
+    var place: (section: SupportsSection?, order: Int) {
         switch self {
         case .spacing: (.fins, 0)
         case .thickness: (.fins, 1)
@@ -177,7 +187,7 @@ private extension SupportsValue {
         case .gap: (.snappingOff, 2)
         case .foot: (.standing, 0)
         case .sideGap: (.standing, 1)
-        case .angle: (.standing, 2)
+        case .angle: (nil, 0)  // with the overhangs it finds
         }
     }
 
@@ -221,6 +231,7 @@ private extension SupportsValue {
     var note: String? {
         switch self {
         case .gap: "One layer: 0.2 mm on most profiles. Two layers for PETG, which sticks harder."
+        case .angle: "From upright: a flat ceiling is at 90°. Less than 60° mostly prints without."
         default: nil
         }
     }
@@ -243,6 +254,9 @@ private struct SupportsSummary: View {
     /// Weight of the fins.
     let grams: Double?
     let updating: Bool
+    /// The overhangs pointed out on the part now, and how to point some out.
+    let shown: [SupportsReport.Region]
+    let show: ([SupportsReport.Region]) -> Void
 
     var body: some View {
         let r = report ?? SupportsReport()
@@ -252,13 +266,13 @@ private struct SupportsSummary: View {
                      detail: report == nil ? "" : updating ? "Updating supports…" : detail(r))
             if let left = r.leftOut {
                 Theme.hairline.frame(height: 1)
-                CheckRow(state: .info, title: left.title, detail: left.reasons)
+                CheckRow(state: .info, title: left.title, detail: left.reasons,
+                         action: (shown == left.regions ? "Hide" : "Show", { show(left.regions) }))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.raised))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline))
-        .accessibilityElement(children: .combine)
         .automationFrame("supports-summary")
     }
 

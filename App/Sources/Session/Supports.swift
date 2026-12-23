@@ -255,15 +255,16 @@ extension SupportsReport {
     /// What got no fins because it prints without, and why: "2 left out" and "They reach out too
     /// little to need fins, or are narrow enough to bridge". The ones that do need fins are in the step's
     /// warnings.
-    var leftOut: (title: String, reasons: String)? {
+    var leftOut: (title: String, reasons: String, regions: [Region])? {
         let counts = LeftOut.allCases.filter(\.printsWithout)
             .map { reason in (reason: reason, n: regions.count { $0.outcome == .leftOut(reason) }) }.filter { $0.n > 0 }
         guard !counts.isEmpty else { return nil }
+        let left = regions.filter { if case .leftOut(let reason) = $0.outcome { reason.printsWithout } else { false } }
         let total = counts.reduce(0) { $0 + $1.n }
         // A detailed part has around a hundred slivers, for every reason there is.
-        guard total <= 20 else { return ("\(total) small ones left out", "Too short, narrow or gradual to need fins") }
+        guard total <= 20 else { return ("\(total) small ones left out", "Too short, narrow or gradual to need fins", left) }
         let reasons = counts.map { total == 1 ? $0.reason.text : $0.reason.pluralText }.joined(separator: ", or ")
-        return ("\(total) left out", (total == 1 ? "It " : "They ") + reasons)
+        return ("\(total) left out", (total == 1 ? "It " : "They ") + reasons, left)
     }
 }
 

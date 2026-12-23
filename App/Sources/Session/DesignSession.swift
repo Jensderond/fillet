@@ -151,8 +151,8 @@ final class DesignSession {
     var exportsSupports = true
     /// Every overhang the open Supports step could hold up (see `findOverhangs`).
     var foundOverhangs: FoundOverhangs?
-    /// The overhang picked in that step's list, to be found on the part.
-    var shownOverhang: SupportsReport.Region?
+    /// The overhangs picked in that step's panel, to be found on the part.
+    var shownOverhangs: [SupportsReport.Region] = []
     /// The document's file (nil until it has one: an unsaved Mac window).
     var fileURL: URL?
     /// The window this session's editor is in, to reach its document (see `DocumentNaming`).
@@ -332,7 +332,7 @@ final class DesignSession {
     var editingFeature: Feature? { editing.flatMap { document.feature($0.feature) } }
 
     func commitEdit() {
-        shownOverhang = nil
+        shownOverhangs = []
         // Whatever starts next (a feature, a sketch, editing a step) replaces choosing a plane.
         choosingSketchPlane = false
         pendingSketchTool = nil
@@ -350,7 +350,7 @@ final class DesignSession {
     }
 
     func cancelEdit() {
-        shownOverhang = nil
+        shownOverhangs = []
         guard let edit = editing else { return }
         editing = nil
         sketchEditor = nil

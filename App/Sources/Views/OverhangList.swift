@@ -59,7 +59,7 @@ struct OverhangList: View {
 
     private func line(_ row: SupportedOverhang) -> some View {
         HStack(spacing: Theme.Space.s) {
-            Button { session.show(row) } label: {
+            Button { session.show([row.region]) } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.name).font(Theme.body.weight(.medium)).foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.leading)
@@ -85,7 +85,7 @@ struct OverhangList: View {
         }
         .padding(.horizontal, Theme.Space.m)
         .padding(.vertical, Theme.Space.xs)
-        .background(session.shownOverhang == row.region ? Theme.select.opacity(0.12) : .clear)
+        .background(session.shownOverhangs == [row.region] ? Theme.select.opacity(0.12) : .clear)
         .automationFrame("overhang.\(row.name)")
     }
 

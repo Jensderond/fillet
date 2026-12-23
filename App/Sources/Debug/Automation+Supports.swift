@@ -96,7 +96,7 @@ extension DebugAutomation {
         await snap(session, "12e-supports-one-dropped")
         _ = tap(at: right)
         await settle(session)
-        check(supports()?.faces.count == 2 && report()?.fins == all, "a tap on its underside puts it back")
+        check(supports()?.faces.isEmpty == true && report()?.fins == all, "a tap on its underside puts it back, and all of them on is All overhangs")
         if let last = session.supportedOverhangs.first(where: { $0.name.hasSuffix("left") }) {
             session.setSupported([last], false)
             await settle(session)
@@ -125,6 +125,9 @@ extension DebugAutomation {
         }
         await settle(session)
         check(report()?.leftOut?.title == "1 left out", "the ledge prints without: \(report()?.leftOut?.reasons ?? "not looked at")")
+        if let left = report()?.leftOut { session.show(left.regions) }
+        check(!session.shownOverhangs.isEmpty && !session.edgeHighlights().isEmpty && session.camera.pitch < 0, "and can be found on the part, from below")
+        session.shownOverhangs = []
 
         session.commitEdit()
         await settle(session)

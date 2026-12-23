@@ -87,6 +87,11 @@ struct SelectionInspector: View {
         }
     }
 
+    /// A whole number, "1,893": the check is about how much, not how exactly.
+    private func area(_ mm2: Double) -> String {
+        max(mm2, 1).formatted(.number.precision(.fractionLength(0)).locale(Locale(identifier: "en_US")))
+    }
+
     private var look: (String, () -> Void) {
         session.showOverhangs ? ("Hide", { session.showOverhangs = false }) : ("Show", { session.showWorstOverhang() })
     }
@@ -99,7 +104,7 @@ struct SelectionInspector: View {
             // The step's own count when it knows them, so the numbers here and there are the same.
             let known = v.unseen == 0
             CheckRow(state: .warn, title: known ? "\(v.bare.count) \(v.bare.count == 1 ? "overhang" : "overhangs") without fins" : "Overhangs",
-                     detail: "\(fmt(v.open)) mm² \(known ? "in the air" : "need supports")", action: look)
+                     detail: "\(area(v.open)) mm² \(known ? "in the air" : "need supports")", action: look)
         } else if v.carried > 0 {
             CheckRow(state: .ok, title: "Overhangs", detail: "Carried by Supports")
         } else if v.gentle > 0 {
