@@ -372,6 +372,23 @@ struct SupportsReportingTests {
         #expect(changed["open_overhang_area_mm2"] == 1100 && changed["overhang_angle"] == 45)
     }
 
+    /// Of an overhang that fins hold for a part, `supports` and `check_print` call the same area open. The
+    /// face is listed twice, with the part that hangs and the part that is carried.
+    @Test func thePrintCheckAgreesOnWhatStillHangs() async throws {
+        let c = Client()
+        try await c.ok("primitive", ["kind": "box", "dimensions": [12, 60, 66], "at": [-30, 0, 0], "name": "Stand"])
+        try await c.ok("primitive", ["kind": "box", "dimensions": [36, 60, 6], "at": [-10, 0, 60], "operation": "join", "targets": "Stand", "name": "Tray"])
+        try await c.ok("primitive", ["kind": "box", "dimensions": [50, 3.5, 6], "at": [30, 0, 60], "operation": "join", "targets": "Stand", "name": "Arm"])
+        try await c.ok("primitive", ["kind": "box", "dimensions": [60, 1.2, 40], "at": [30, 0, 0], "operation": "join", "targets": "Stand", "name": "Rail"])
+        let made = try await c.ok("supports", ["name": "Fins"]), check = try await c.ok("check_print")
+        let hangs = try #require(made["supports"]?["unsupported_area_mm2"]?.number)
+        #expect(hangs > 100 && check["open_overhang_area_mm2"]?.number == hangs)
+        let faces = try #require(check["overhangs"]?.array)
+        #expect(faces.count == 2 && faces.first?["area_mm2"]?.number == hangs && faces.last?["carried_by"] == "Fins")
+        #expect(faces.last?["area_mm2"] == check["carried_overhang_area_mm2"])
+        #expect(check["needs_supports"] == true && check["next"]?.string?.contains("bare_spots") == true)
+    }
+
     @Test func thePrintCheckSaysWhenFinsNoLongerFit() async throws {
         let c = try await FinnedShelf().client
         try await c.ok("fillet", ["name": "Round", "body": "Shelf", "radius": 2, "edges": ["type": "line", "parallel_to": [0, 0, 1], "extreme": "-y"]])

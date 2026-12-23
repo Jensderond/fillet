@@ -97,7 +97,7 @@ struct SelectionInspector: View {
             CheckRow(state: .warn, title: "\(step.name) no longer fits", detail: "\(change.name) came after it")
         } else if v.needsSupports {
             // The step's own count when it knows them, so the numbers here and there are the same.
-            let known = v.unseen == 0, partly = session.printCheck?.partly.count ?? 0, count = v.bare.count + partly
+            let known = v.unseen == 0, partly = v.partly.count, count = v.bare.count + partly
             let what = v.bare.isEmpty ? "partly held up" : partly == 0 ? "without fins" : "not held up all over"
             CheckRow(state: .warn, title: known ? "\(count) \(count == 1 ? "overhang" : "overhangs") \(what)" : "Overhangs",
                      detail: "\(OverhangVerdict.area(v.open)) mm² \(!known ? "need supports" : partly > 0 ? "still hangs" : "in the air")", action: look)

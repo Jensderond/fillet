@@ -10,13 +10,30 @@ extension EvaluatedModel {
     /// in ``PrintAnalysis/carriedTriangles``. In neither: what a Supports step left out because it
     /// prints without, what leans out less than that step's angle, and the fins' own undersides.
     ///
-    /// Fins only count when their body is among `bodies`, and only on the shape they were made for.
+    /// Fins only count when their body is among `bodies`, and only on the shape they were made for. Of an
+    /// overhang they hold for a part, the area that hangs free is the step's own
+    /// (``SupportsReport/Region/bareArea``), and a few triangles near it stand for it.
     public func printAnalysis(of bodies: [EvaluatedBody], preset: PrinterPreset, overhangAngleDegrees: Double = 45) -> PrintAnalysis {
+        supportedAnalysis(of: bodies, preset: preset, overhangAngleDegrees: overhangAngleDegrees).analysis
+    }
+
+    /// What of an overhang hangs free although it has fins.
+    struct OpenPart {
+        var region: SupportsReport.Region
+        /// In mm², as the step measured it.
+        var area: Double
+        /// The triangles that stand for it: whole ones, so together they are mostly larger.
+        var triangles: [MeshTriangle]
+        /// The worst place, where the step knows one.
+        var place: Vec3?
+    }
+
+    func supportedAnalysis(of bodies: [EvaluatedBody], preset: PrinterPreset, overhangAngleDegrees: Double) -> (analysis: PrintAnalysis, open: [OpenPart]) {
         let meshes = bodies.map { self.meshes[$0.ref] ?? .empty }
         let topologies = TopologyCache.shared.topologies(of: bodies, meshes)
         var analysis = PrintAnalysis.analyze(meshes: meshes, topologies: topologies, preset: preset, overhangAngleDegrees: overhangAngleDegrees)
         let steps = supports.filter { step, report in report.fins == 0 || bodies.contains { $0.ref == BodyRef(step) } }
-        guard !steps.isEmpty || bodies.contains(where: \.isSupport) else { return analysis }
+        guard !steps.isEmpty || bodies.contains(where: \.isSupport) else { return (analysis, []) }
 
         // Per body and step: the overhangs on each of its faces.
         struct Known { var report: SupportsReport; var isChecked: Bool; var regions: [Int: [SupportsReport.Region]] = [:] }
@@ -27,8 +44,8 @@ extension EvaluatedModel {
                 return k
             }
         }
-        /// Triangles of overhangs that hang free for a part, with their area and how far off that part is.
-        var partly: [SupportsReport.Region: [(triangle: MeshTriangle, area: Double, away: Double)]] = [:]
+        /// Triangles of overhangs that hang free for a part, with their area, and that part's nearest place and how far off it is.
+        var partly: [SupportsReport.Region: [(triangle: MeshTriangle, area: Double, place: Vec3?, away: Double)]] = [:]
         let all = analysis.overhangTriangles
         analysis.overhangTriangles = []
         analysis.overhangArea = 0
@@ -47,8 +64,8 @@ extension EvaluatedModel {
                 case .carried:
                     isCarried = true
                     if let region, region.bareArea > 0 {
-                        let away = step.report.bareSpots.reduce(.infinity) { $1.reason == .tooFar ? min($0, $1.point.distance(to: middle)) : $0 }
-                        partly[region, default: []].append((t, length / 2, away))
+                        let place = step.report.bareSpots.filter { $0.reason == .tooFar }.map(\.point).min { $0.distance(to: middle) < $1.distance(to: middle) }
+                        partly[region, default: []].append((t, length / 2, place, place?.distance(to: middle) ?? .infinity))
                     }
                 case .leftOut(let reason): isSettled = isSettled || reason.printsWithout
                 // Not in the air then: buried in another body, or resting on one.
@@ -65,19 +82,23 @@ extension EvaluatedModel {
         }
         // The area that hangs free is known, not its outline: a flat overhang can be two big triangles. The
         // ones nearest to it stand for it.
-        for (region, triangles) in partly {
+        var parts: [OpenPart] = []
+        for (region, triangles) in partly.sorted(by: { ($0.key.bareArea, $1.key.lowest) > ($1.key.bareArea, $0.key.lowest) }) {
+            let near = triangles.sorted { $0.away < $1.away }
             var open: Set<MeshTriangle> = [], area = 0.0
-            for t in triangles.sorted(by: { $0.away < $1.away }) where area < region.bareArea {
+            for t in near where area < region.bareArea {
                 open.insert(t.triangle)
                 area += t.area
             }
+            let standing = open.sorted { ($0.mesh, $0.triangle) < ($1.mesh, $1.triangle) }
             analysis.carriedTriangles.removeAll(where: open.contains)
-            analysis.overhangTriangles += open.sorted { ($0.mesh, $0.triangle) < ($1.mesh, $1.triangle) }
+            analysis.overhangTriangles += standing
             let free = min(region.bareArea, triangles.reduce(0) { $0 + $1.area })
             analysis.carriedArea -= free
             analysis.overhangArea += free
+            parts.append(OpenPart(region: region, area: free, triangles: standing, place: near.first?.place))
         }
-        return analysis
+        return (analysis, parts)
     }
 
     /// Whether a body is still as the Supports step `step` found it, so its fins fit. A step that did

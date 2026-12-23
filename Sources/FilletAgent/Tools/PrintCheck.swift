@@ -36,7 +36,24 @@ extension Report {
         let meshes = bodies.map { r.model.meshes[$0.ref] ?? .empty }
         let found = p.overhangFaces(of: meshes).filter { v.faces[bodies[$0.mesh].ref]?.contains($0.face) == true }
         let isOpen = { (o: PrintAnalysis.OverhangFace) in v.openFaces[bodies[o.mesh].ref]?.contains(o.face) == true }
-        let open = found.filter(isOpen), gentle = found.filter { !isOpen($0) }, carried = p.carriedFaces(of: meshes)
+        var open = found.filter(isOpen), carried = p.carriedFaces(of: meshes)
+        let gentle = found.filter { !isOpen($0) }
+        // A face that fins hold for a part is in both lists, each with its own part of the area.
+        for (i, o) in open.enumerated() {
+            guard let part = v.openParts[bodies[o.mesh].ref]?[o.face] else { continue }
+            let held = part.drawnArea - part.area
+            open[i].area -= held
+            open[i].center = part.place.simd
+            if let k = carried.firstIndex(where: { $0.mesh == o.mesh && $0.face == o.face }) {
+                carried[k].area += held
+            } else if held > 0.05 {
+                var rest = o
+                rest.area = held
+                carried.append(rest)
+            }
+        }
+        open.sort { ($0.area, $1.mesh, $1.face) > ($1.area, $0.mesh, $0.face) }
+        carried.sort { ($0.area, $1.mesh, $1.face) > ($1.area, $0.mesh, $0.face) }
         let all = open + gentle + carried
         guard !all.isEmpty else { return .object(out) }
         out["overhangs"] = .array(all.prefix(maxFacesListed).enumerated().map { i, o in
@@ -113,6 +130,9 @@ private struct SupportSteps {
         if let fins = leftOut.first { return "“\(fins)” isn't checked along: show it, or name it in `bodies` too" }
         if verdict.unseen == 0, let step = steps.last(where: { step in verdict.bare.contains { step.report.regions.contains($0) } }) {
             return "“\(step.name)” has no fins there: get_feature says why, and what to try"
+        }
+        if verdict.unseen == 0, let step = steps.last(where: { step in verdict.partly.contains { step.report.regions.contains($0) } }) {
+            return "“\(step.name)” doesn't hold all of it: get_feature says where it hangs free (`bare_spots`)"
         }
         return "turn the part, put a chamfer under it, or stand fins there with `supports`"
     }

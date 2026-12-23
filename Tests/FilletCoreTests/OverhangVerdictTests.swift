@@ -63,6 +63,30 @@ struct OverhangVerdictTests {
         #expect(try abs(#require(v.bare.first).lowest - 20) < 0.01)
     }
 
+    /// A tray with an arm over a rail so thin that no fin can stand on it: the fins under the tray don't
+    /// hold the arm. The area that hangs is the step's own, wherever it is asked for.
+    @Test func countsWhatHangsOfAHeldOverhangOnce() async throws {
+        func box(_ size: [Expr], x: Expr, z: Expr, _ operation: FilletCore.Operation = .join) -> FeatureKind {
+            .primitive(Primitive(kind: .box, plane: .standard(.xy, offset: z), position: Point2Expr(x, 0), dimensions: size, operation: operation))
+        }
+        var doc = Document()
+        doc.features = [
+            Feature(name: "Stand", box([12, 60, 66], x: -30, z: 0, .newBody)), Feature(name: "Tray", box([36, 60, 6], x: -10, z: 60)),
+            Feature(name: "Arm", box([50, "3.5", 6], x: 30, z: 60)), Feature(name: "Rail", box([60, "1.2", 40], x: 30, z: 0)),
+            Feature(id: step, name: "Fins", .supports(Supports())),
+        ]
+        let model = await ModelEvaluator().evaluate(doc)
+        let report = try #require(model.supports[step]), region = try #require(report.regions.first { $0.bareArea > 0 })
+        #expect(region.bareArea > 100 && region.bareArea < region.area / 4 && report.openArea == region.bareArea)
+        let (check, v) = model.overhangVerdict(of: model.bodies, preset: .bambuA1Mini)
+        #expect(abs(check.overhangArea - region.bareArea) < 1e-6 && abs(v.open - region.bareArea) < 1e-6)
+        #expect(abs(v.open + v.carried - region.area) < 1)
+        #expect(v.partly == [region] && v.bare.isEmpty && v.unseen == 0 && v.gentle == 0)
+        // It points at the arm, and a face's own share adds up to the same.
+        #expect(try #require(v.worst).center.x > 8)
+        #expect(abs(v.openParts.values.flatMap(\.values).reduce(0) { $0 + $1.area } - region.bareArea) < 1e-6)
+    }
+
     @Test func findsWhatChangedAfterTheFins() async {
         var doc = funnel(leaning: 70, Supports())
         let model = await ModelEvaluator().evaluate(doc)

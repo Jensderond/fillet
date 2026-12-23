@@ -234,7 +234,7 @@ extension DebugAutomation {
         await settle(session)
         await session.updatePrintCheck()
         let verdict = session.printCheck?.overhangs
-        check(abs((verdict?.open ?? 0) - row.hanging) < 1 && verdict?.unseen == 0 && session.printCheck?.partly.count == 1,
+        check(abs((verdict?.open ?? 0) - row.hanging) < 1 && verdict?.unseen == 0 && verdict?.partly.count == 1 && session.printCheck?.patches.count == 1,
               "the print check counts just that as open: \(verdict?.open ?? -1) mm²")
         session.showWorstOverhang()
         await settle(session)
