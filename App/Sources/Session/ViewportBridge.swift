@@ -132,7 +132,7 @@ extension DesignSession {
         scene.measures = sketchMeasures() + handleMeasures(pickMode == .section ? [] : scene.handles)
         scene.edgeHighlights = edgeHighlights()
         // What hangs free beside its fins, in the overhang tint's red.
-        let open = editingSupports != nil ? shownPatches : []
+        let open = editingSupports != nil ? shownPatches : showOverhangs ? printCheck?.partly.compactMap(\.patch) ?? [] : []
         scene.previews = open.isEmpty ? [] : [OverhangPatch.sceneBody(open)]
         // A fillet's or chamfer's picked edges are the body's before it: hidden by that, not the result.
         scene.bodiesBefore = model.meshesBefore.compactMap { ref, mesh in

@@ -162,6 +162,10 @@ instead of an overhang. What the step left out because it prints anyway doesn't 
 and `check_print` give the same verdict (`EvaluatedModel.overhangVerdict`): past 60° something has to be
 under it, from 45° to 60° it usually prints without.
 
+Of an overhang that hangs free for a part only that part counts as open. The report has its area and its
+worst place, not its outline, so the app marks as much of the surface as that around the place, in the
+print check and in the step's panel (`OverhangPatch`).
+
 A texture's relief is added to the mesh after the fins are made for the plain shape, and knitting 0.6 mm
 deep closes a 0.2 mm gap. The step warns when a face it carries has a texture.
 

@@ -87,11 +87,6 @@ struct SelectionInspector: View {
         }
     }
 
-    /// A whole number, "1,893": the check is about how much, not how exactly.
-    private func area(_ mm2: Double) -> String {
-        max(mm2, 1).formatted(.number.precision(.fractionLength(0)).locale(Locale(identifier: "en_US")))
-    }
-
     private var look: (String, () -> Void) {
         session.showOverhangs ? ("Hide", { session.showOverhangs = false }) : ("Show", { session.showWorstOverhang() })
     }
@@ -102,9 +97,10 @@ struct SelectionInspector: View {
             CheckRow(state: .warn, title: "\(step.name) no longer fits", detail: "\(change.name) came after it")
         } else if v.needsSupports {
             // The step's own count when it knows them, so the numbers here and there are the same.
-            let known = v.unseen == 0
-            CheckRow(state: .warn, title: known ? "\(v.bare.count) \(v.bare.count == 1 ? "overhang" : "overhangs") without fins" : "Overhangs",
-                     detail: "\(area(v.open)) mm² \(known ? "in the air" : "need supports")", action: look)
+            let known = v.unseen == 0, partly = session.printCheck?.partly.count ?? 0, count = v.bare.count + partly
+            let what = v.bare.isEmpty ? "partly held up" : partly == 0 ? "without fins" : "not held up all over"
+            CheckRow(state: .warn, title: known ? "\(count) \(count == 1 ? "overhang" : "overhangs") \(what)" : "Overhangs",
+                     detail: "\(OverhangVerdict.area(v.open)) mm² \(!known ? "need supports" : partly > 0 ? "still hangs" : "in the air")", action: look)
         } else if v.carried > 0 {
             CheckRow(state: .ok, title: "Overhangs", detail: "Carried by Supports")
         } else if v.gentle > 0 {
