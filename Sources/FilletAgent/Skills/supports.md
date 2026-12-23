@@ -82,7 +82,7 @@ print(check.needs_supports, check.next ?? "nothing left to do");
 - From below, the fins are green. Look for free edges, corners and lowest points without a fin near them.
 - In the cut, a fin ends one layer below the overhang, and only its teeth cross that gap. The first tooth stands 1.5 mm back from a free edge. The fin stays clear of the walls. Under a slope each fin has a single tooth, since more would weld to the part.
 - `needs_supports` must be false. When it isn't, `next` says what to do, and `overhangs` where.
-- `fins_no_longer_fit` names fins that a later step left behind. Delete the Supports step and add it again.
+- `fins_no_longer_fit` names fins that a later step left behind. Delete the Supports step and add it again. In the app the user can tap **Refit after …** instead.
 - `fins_left_out` names fins that are hidden or that you didn't name: they hold nothing up.
 - No warning in the slicer proves little. Bambu Studio only looks at the corners of an overhang, so it says nothing about a wide bridge or a slope, with or without fins.
 
@@ -94,7 +94,7 @@ Export a 3MF and tell the user three things:
 2. Print with layers as high as `gap`: 0.2 mm unless you changed it.
 3. Keep the design one object. On its own the part gets an overhang warning.
 
-Then tell them how the fins come off: the outer fin first. Pull its foot outward, away from the others, until its teeth let go at the top. Then take the next one. Between tied fins the arches let go one by one. Scrape off the dots with a knife.
+Then tell them how the fins come off. Loose fins: rock each one sideways until its teeth let go. Tied fins: start with the outer one and pull its foot outward, away from the others; the arches let go one by one. Scrape off the dots with a knife.
 
 `export` with `supports: false` writes the part without fins, for someone who wants the slicer's supports instead. When you name `bodies` to export or check, name the fins too, or they stay behind.
 
@@ -125,11 +125,11 @@ fillet.edit_feature({ feature: "Fins", changes: { kind: { gap: "2 * layer" } } }
 
 Leave `thickness` at 0.8 for a 0.4 mm nozzle: that is exactly two lines. From 0.42 to 0.6 mm the slicer lays them on top of each other, and 0.4 mm isn't printed at all. The same goes for teeth: keep `tooth_width` at 0.8 or more.
 
-These numbers come from sliced files. How the marks look and how easily a fin snaps depends on the printer and the filament, so suggest a small test piece before a long print. Nobody has printed tied fins or toes yet: how they break is calculated.
+These numbers come from sliced files. How the marks look and how easily a fin snaps depends on the printer and the filament, so suggest a small test piece before a long print. Fillet's repository has one: `Benchmarks/supports/calibration`, eight labelled ledges in about an hour. Nobody has printed tied fins or toes yet: how they break is calculated.
 
 ## Common mistakes
 
 - **Joining the fins to the part** with `combine`. They're then part of it and don't snap off.
-- **Turning or moving the part afterwards.** The fins stay behind. Use `lay_flat` first.
+- **Turning or moving the part afterwards.** The fins stay behind until the step is made again. Use `lay_flat` first.
 - **Leaving the slicer's supports on.** It then puts its own between the fins.
 - **Fins against a textured face.** The relief closes the gap. Leave the texture off faces that need fins.
