@@ -73,6 +73,10 @@ What doesn't meet them gets, in this order:
 3. **A wall across it**, when it has no neighbour.
 4. Nothing: the fin is left out, and the step says how many spots have none. The report has their places.
 
+One exception: under a lowest point, where printing would start in the air, a fin that meets only half of a
+rule still stands when nothing better fits. Without it that spot fails for certain. The step's warning names
+the height: "The fin under the overhang at 107.5 mm stands on little: check that spot".
+
 ## Standing on the part
 
 A fin with the part below it stands on toes, with arches at 45° from one to the next. The contact is the

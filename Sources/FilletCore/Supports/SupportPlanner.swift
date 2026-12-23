@@ -82,6 +82,8 @@ struct SupportPlanner {
                 return d.value(s, \.roof, min).map { (SIMD3(p.x, p.y, $0), d.isEnclosed) }
             }
             guard standing > 0 else { continue }
+            let shaky = mine.filter(\.isShaky)
+            plan.overhangs[r].shaky = map.regions[r].islands.filter { island in shaky.contains { isUnder($0, island) } }.map(\.z)
             plan.overhangs[r].bare = bare(r)
             // Another fin may do for one that fell, but not under a lowest point.
             let props = props(r)

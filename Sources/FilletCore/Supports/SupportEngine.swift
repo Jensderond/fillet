@@ -171,6 +171,11 @@ struct SupportEngine {
             all.append(left.count == 1 ? "The overhang at a height of \(heights[0]) mm \(reason.text)"
                 : "\(left.count) overhangs have no fins, at heights of \(heights.joined(separator: ", "))\(left.count > 3 ? " mm and more" : " mm"): each \(reason.text)")
         }
+        let shaky = plan.overhangs.flatMap(\.shaky).sorted().map { "\(Expr(($0 * 10).rounded() / 10))" }
+        if !shaky.isEmpty {
+            all.append(shaky.count == 1 ? "The fin under the overhang at \(shaky[0]) mm stands on little: check that spot"
+                : "The fins under the overhangs at \(shaky.joined(separator: ", ")) mm stand on little: check those spots")
+        }
         let free = report.regions.reduce(0) { $0 + $1.bareArea }
         if free >= 1, let worst = plan.overhangs.flatMap(\.bare).max(by: { $0.area < $1.area }) {
             func number(_ x: Double) -> String { "\(Expr((x * 10).rounded() / 10))" }

@@ -83,20 +83,32 @@ extension SupportPlanner {
                 }
             }
         }
+        // Where printing starts in the air a shaky fin beats none, which fails for certain.
+        let islands = group.fins.flatMap { k in map.regions[drafts[k].region].islands.filter { isUnder(drafts[k], $0) } }
+        let held = steady.flatMap(\.fins)
+        if islands.contains(where: { island in !held.contains { isUnder(drafts[$0], island) } }), stands(group, share: Self.shakiest) {
+            for k in group.fins { drafts[k].isShaky = true }
+            steady.append(group)
+            return
+        }
         for k in group.fins { drafts[k].isDropped = true }
     }
+
+    /// The least of both rules that a fin under an island may have when nothing better fits. One with
+    /// less is as good as loose.
+    static let shakiest = 0.5
 
     /// How many things that stand apart a group has: a star is one, however many rays it has.
     private func sticks(_ group: Group) -> Int { Set(group.fins.map { drafts[$0].star.map { -1 - $0 } ?? $0 }).count }
 
     /// Whether a group is stiff enough and holds on to what it stands on. Gives it a wider foot when
-    /// that is all it lacks.
-    private mutating func stands(_ group: Group) -> Bool {
-        guard stiffness(group) >= Self.leastStiffness else { return false }
+    /// that is all it lacks. With `share` only that much of both rules counts.
+    private mutating func stands(_ group: Group, share: Double = 1) -> Bool {
+        guard stiffness(group) >= Self.leastStiffness * share else { return false }
         // Someone who sets the feet's width gets that.
         if settings.foot != nil && group.fins.contains(where: { drafts[$0].bottom <= map.bed }) { return true }
-        if hold(group) >= 1 { return true }
-        func isHeld() -> Bool { hold(group, feet: Dictionary(uniqueKeysWithValues: group.fins.map { ($0, feet($0)) })) >= 1 }
+        if hold(group) >= share { return true }
+        func isHeld() -> Bool { hold(group, feet: Dictionary(uniqueKeysWithValues: group.fins.map { ($0, feet($0)) })) >= share }
         if isHeld() { return true }
         guard group.ties.isEmpty else { return false }
         addPad(group)

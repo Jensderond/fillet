@@ -359,6 +359,23 @@ struct SupportPlannerTests {
         #expect(s.report.bareSpots.contains { $0.reason == .tooFar && $0.point.x < 0 && abs($0.point.z - 30) < 1e-3 })
     }
 
+    /// Printing starts in the air at a lowest point: a fin that stands on little beats none there, and the
+    /// step says so. One that is as good as loose isn't made.
+    @Test(arguments: [26.0, 38, 50, 62, 90]) func aLowestPointGetsAFinThatStandsOnLittle(height: Double) throws {
+        // A horn over a roof of 40°, where a toe only has an edge to stand on.
+        let roof = try Shape.prism([Vec3(-20, -12, 0), Vec3(20, -12, 0), Vec3(20, -12, 34), Vec3(-20, -12, 1)], sweep: Vec3(0, 24, 0))
+        let horn = try Shape.cone(base: Plane(origin: Vec3(0, 0, 17 + height), normal: .unitZ, xDir: .unitX), radius1: 0, radius2: 3, height: 17)
+        let part = try roof.fused(with: block(18, -12, 0, 24, 12, height + 40)).fused(with: block(-4, -4, height + 32, 24, 4, height + 40)).fused(with: horn)
+        let s = try Supported(part)
+        let r = try #require(s.map.regions.firstIndex { $0.islands.contains { abs($0.z - 17 - height) < 0.1 } })
+        let hold = s.report.hold ?? 0, warned = s.warnings.contains { $0.contains("stands on little") }
+        if case .carried = s.plan.overhangs[r].outcome {
+            #expect(hold >= 0.5 && warned == (hold < 1))
+        } else {
+            #expect(!warned && s.plan.overhangs[r].outcome == .leftOut(.unsteady))
+        }
+    }
+
     /// They do come out of an open side, from under a lid over the bed, and through a wide neck.
     @Test func fillsHollowsWithAWayOut() throws {
         let box = try block(-22, -22, 0, 22, 22, 40)

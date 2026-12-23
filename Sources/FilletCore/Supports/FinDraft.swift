@@ -42,6 +42,8 @@ struct FinDraft: Sendable {
     var star: Int?
     /// Can't stand, or is stuck, and is left out.
     var isDropped = false
+    /// Stands less firmly than the rules ask, under a lowest point that nothing better fits under.
+    var isShaky = false
     /// There is no way out of the part for it.
     var isEnclosed = false
 

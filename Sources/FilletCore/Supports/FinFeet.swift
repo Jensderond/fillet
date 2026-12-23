@@ -269,13 +269,20 @@ extension SupportPlanner {
                 let isByBedAtStart = span.from > d.from + 1e-6, isByBedAtEnd = span.to < d.to - 1e-6
                 if (isByBedAtStart || isByBedAtEnd), span.to - span.from < near { return [] }
                 return teeth(from: span.from + (isByBedAtStart ? near : 0), to: span.to - (isByBedAtEnd ? near : 0), insetAtStart: 0.5,
-                             insetAtEnd: 0.5, through: [], spacing: spacing).filter { s in
-                    let floors = [s - half, s, s + half].compactMap { d.value($0, \.floor, max) }, lows = [s - half, s, s + half].compactMap { d.value($0, \.low, max) }
-                    guard floors.count == 3, lows.count == 3 else { return false }
-                    return floors.max()! - floors.min()! <= settings.toothWidth * tan(50 * .pi / 180)
-                        && zip(lows, floors).allSatisfy { $0 - $1 <= settings.gap + 0.8 }
+                             insetAtEnd: 0.5, through: [], spacing: spacing).compactMap { s in
+                    // There, or as near to it as there is footing.
+                    [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2].map { s + $0 }.first { $0 - half >= span.from - 1e-6 && $0 + half <= span.to + 1e-6 && hasFooting($0) }
+                }.reduce(into: [Double]()) { row, s in
+                    if row.last.map({ s - $0 > settings.toothWidth + 0.4 }) ?? true { row.append(s) }
                 }.compactMap { s in (width > settings.thickness ? toe(d, s, width) : nil) ?? toe(d, s, settings.thickness) }
             }
+        }
+        /// Whether a toe can stand at `s`: not on a steep slope, nor far below the fin.
+        func hasFooting(_ s: Double) -> Bool {
+            let floors = [s - half, s, s + half].compactMap { d.value($0, \.floor, max) }, lows = [s - half, s, s + half].compactMap { d.value($0, \.low, max) }
+            guard floors.count == 3, lows.count == 3 else { return false }
+            return floors.max()! - floors.min()! <= settings.toothWidth * tan(50 * .pi / 180)
+                && zip(lows, floors).allSatisfy { $0 - $1 <= settings.gap + 0.8 }
         }
         // Few and as small as hold it, so they leave little to see: wider before more. And weaker than the
         // fin right above them, or that breaks and leaves them on the part.
