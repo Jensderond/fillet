@@ -55,7 +55,14 @@ public struct SupportsReport: Hashable, Sendable {
         /// On the overhang's surface.
         public var point: Vec3
         public var reason: Reason
+
+        public init(point: Vec3, reason: Reason) { self.point = point; self.reason = reason }
     }
+
+    /// Whether a knock can tip the weakest piece over: only when someone set feet too narrow for it.
+    public var tipsOver: Bool { hold.map { $0 < 0.995 } ?? false }
+    /// Whether the weakest piece sways under the nozzle.
+    public var sways: Bool { stiffness.map { $0 < SupportPlanner.leastStiffness * 0.995 } ?? false }
 
     /// The overhangs that got no fins although they need them.
     public var unsupported: [Region] {

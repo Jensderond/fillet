@@ -10,6 +10,8 @@ extension Report {
     private static let speck = 4.0
     /// The most face indices listed per overhang.
     private static let maxFaces = 12
+    /// The most bare spots listed.
+    private static let maxSpots = 8
 
     /// The step's numbers, and with `listing` every overhang: first those that still need something,
     /// then the ones fins carry, then what prints without, the largest first.
@@ -23,6 +25,21 @@ extension Report {
         ]
         guard listing else { return .object(out) }
         if report.footTeeth > 0 { out["foot_teeth"] = .number(Double(report.footTeeth)) }
+        // What someone breaks off afterwards, and what it costs.
+        if !report.pieces.isEmpty {
+            out["pieces"] = .number(Double(report.pieces.count))
+            out["pla_grams"] = .rounded(report.volume / 1000 * Material.pla.density, 1)
+            let tied = report.pieces.map(\.fins).filter { $0 > 1 }.sorted(by: >)
+            if !tied.isEmpty { out["tied_groups"] = .array(tied.map { .number(Double($0)) }) }
+        }
+        if report.tipsOver, let hold = report.hold {
+            out["hold"] = .rounded(hold, 2)
+            out["hold_note"] = "below 1 a knock can tip the weakest fin over: make `foot` wider, or leave it out"
+        }
+        if report.sways, let stiffness = report.stiffness {
+            out["stiffness"] = .rounded(stiffness, 3)
+            out["stiffness_note"] = "in N/mm; too little to stay still under the nozzle: make the fins thicker"
+        }
         // What `direction` and `foot` would change.
         if !report.directions.isEmpty {
             out["directions"] = report.directions.count > 4 ? .string("\(report.directions.count) directions, a star")
@@ -39,6 +56,10 @@ extension Report {
         let specks = report.regions.filter { $0.area <= speck }
         if !specks.isEmpty { more.append("not listed: \(specks.count) of at most \(Int(speck)) mm², \(Expr((area(specks) * 10).rounded() / 10)) mm² together") }
         if !more.isEmpty { out["overhangs_note"] = .string(more.joined(separator: "; ")) }
+        if !report.bareSpots.isEmpty {
+            out["bare_spots"] = .array(report.bareSpots.prefix(maxSpots).map { ["at": .vec($0.point, 1), "why": .string($0.reason.text)] })
+            if report.bareSpots.count > maxSpots { out["bare_spots_note"] = .string("\(maxSpots) of \(report.bareSpots.count)") }
+        }
         return .object(out)
     }
 
@@ -79,6 +100,16 @@ extension SupportsReport.Region {
         switch outcome {
         case .carried: .carried
         case .leftOut(let reason): reason.printsWithout ? .nothing : .unsupported
+        }
+    }
+}
+
+private extension SupportsReport.BareSpot.Reason {
+    var text: String {
+        switch self {
+        case .unsteady: "a fin couldn't stand here while it prints"
+        case .stuck: "a fin couldn't come out from here"
+        case .noRoom: "no room for a fin near this corner"
         }
     }
 }

@@ -268,6 +268,7 @@ struct SupportsReportingTests {
         #expect(r["directions"] == [90] && r["foot_mm"] == 3 && r["overhangs_note"] == nil)
         (report.directions, report.footWidths, report.footTeeth) = ([0, 30, 60, 90, 120], 3...4.62, 4)
         let star = Report.supports(report, sample.resolver)
+        #expect(["pieces", "tied_groups", "hold", "stiffness", "bare_spots"].allSatisfy { r[$0] == nil })
         #expect(star["directions"] == "5 directions, a star" && star["foot_mm"] == [3, 4.6] && star["foot_teeth"] == 4)
         #expect(r["carried_area_mm2"] == 1100 && r["unsupported_area_mm2"] == 95.6)
         let overhangs = try #require(r["overhangs"]?.array)
@@ -280,6 +281,24 @@ struct SupportsReportingTests {
 
     @Test func keepsLongListsShort() async throws {
         var sample = try await FinnedShelf()
+    /// What an agent can act on: what comes off, what it weighs, where a fin is missing, what may fall over.
+    @Test func saysWhatToBreakOffAndWhatIsWeak() async throws {
+        let sample = try await FinnedShelf()
+        var report = try #require(sample.model.supports[sample.step])
+        report.pieces = [(1, 500.0), (2, 1000), (3, 1500)].map { SupportsReport.Piece(faces: 0..<1, fins: $0.0, volume: $0.1, height: 30) }
+        (report.hold, report.stiffness) = (1, 0.15)
+        report.bareSpots = [.init(point: Vec3(1, 2, 25), reason: .stuck)]
+        let r = Report.supports(report, sample.resolver)
+        #expect(r["pieces"] == 3 && r["tied_groups"] == [3, 2] && r["pla_grams"] == 3.7)
+        #expect(r["bare_spots"] == [["at": [1, 2, 25], "why": "a fin couldn't come out from here"]])
+        #expect(r["hold"] == nil && r["stiffness"] == nil)
+        (report.hold, report.stiffness) = (0.4, 0.05)
+        report.bareSpots = Array(repeating: .init(point: .zero, reason: .noRoom), count: 12)
+        let weak = Report.supports(report, sample.resolver)
+        #expect(weak["hold"] == 0.4 && weak["stiffness"] == 0.05 && weak["hold_note"]?.string?.contains("`foot`") == true)
+        #expect(weak["bare_spots"]?.array?.count == 8 && weak["bare_spots_note"] == "8 of 12")
+    }
+
         sample.report((0..<30).map { sample.region(.leftOut(.lip), faces: Array(0..<(20 + $0)), area: Double($0)) } + [sample.region(.leftOut(.noRoom), area: 5)])
         let r = Report.supports(try #require(sample.model.supports[sample.step]), sample.resolver)
         let overhangs = try #require(r["overhangs"]?.array)
