@@ -111,6 +111,7 @@ scripts/docs-shot-any.sh --build site/shots/holes/plate.json    # rebuild the ap
 
 - `crops.sh`, `crop.sh`, `publish.sh`: cut the full captures into the files in `src/assets/screens/<slug>/`.
 - `record.sh`, `clip.py`, `*.clip.json`: record a spec's run and cut it into the looping videos and their posters.
+- `supports/reshoot.sh`: shoots and publishes every picture that shows the Supports step, in three guides, with one command. `supports/fixtures.sh` makes its parts, and `supports/measure.sh` measures the guide's tables from sliced files.
 - `sketching/hold-capture.sh`: grabs the shots that only exist while a finger is still down.
 
 Where a slug has no crop script, the spec's capture names say which published file they become (for example `first-part.json`'s `fp-tour.png` becomes `window-tour.png`), and the crop is done by hand. A still's size comes from its file, so replacing it needs no other change. Only videos take `width` and `height` on their `Figure`.

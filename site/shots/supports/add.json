@@ -1,0 +1,295 @@
+{
+  "start": {
+    "open": "Wall hook.fillet"
+  },
+  "fixture": "fixtures/Wall hook.fillet",
+  "orientation": "landscape",
+  "outDir": "../../../build/docs-shots/supports",
+  "steps": [
+    {
+      "do": "panel",
+      "name": "browser",
+      "show": false
+    },
+    {
+      "do": "mcp",
+      "tool": "set_view",
+      "arguments": {
+        "yaw": 32,
+        "pitch": -20,
+        "zoom": 1.2
+      }
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "panel",
+      "name": "overhangs",
+      "show": true
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "screenshot",
+      "path": "check.png"
+    },
+    {
+      "do": "dump",
+      "path": "check.txt"
+    },
+    {
+      "do": "panel",
+      "name": "overhangs",
+      "show": false
+    },
+    {
+      "do": "tap",
+      "label": "Add supports"
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "mcp",
+      "tool": "set_view",
+      "arguments": {
+        "yaw": 32,
+        "pitch": 22,
+        "zoom": 1.2
+      }
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "screenshot",
+      "path": "fins.png"
+    },
+    {
+      "do": "dump",
+      "path": "fins.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "scroll-1.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "scroll-1.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "scroll-2.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "scroll-2.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "scroll-3.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "scroll-3.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "scroll-4.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "scroll-4.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "scroll-5.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "scroll-5.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "scroll-6.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "scroll-6.txt"
+    },
+    {
+      "do": "tap",
+      "label": "Done"
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "mcp",
+      "tool": "set_view",
+      "arguments": {
+        "yaw": 14,
+        "pitch": -10,
+        "target": [
+          8.5,
+          -50,
+          40
+        ],
+        "size": 9
+      }
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "screenshot",
+      "path": "teeth.png"
+    },
+    {
+      "do": "mcp",
+      "tool": "set_view",
+      "arguments": {
+        "yaw": 32,
+        "pitch": 22,
+        "zoom": 1.2
+      }
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "tap",
+      "label": "Export",
+      "type": "button"
+    },
+    {
+      "do": "wait",
+      "seconds": 2
+    },
+    {
+      "do": "screenshot",
+      "path": "export-menu.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "export-menu.txt"
+    }
+  ]
+}

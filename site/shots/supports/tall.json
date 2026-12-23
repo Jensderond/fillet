@@ -1,0 +1,36 @@
+{
+  "start": {
+    "open": "Tall wall hook.fillet"
+  },
+  "fixture": "fixtures/Tall wall hook.fillet",
+  "orientation": "landscape",
+  "outDir": "../../../build/docs-shots/supports",
+  "steps": [
+    {
+      "do": "panel",
+      "name": "browser",
+      "show": false
+    },
+    {
+      "do": "mcp",
+      "tool": "set_view",
+      "arguments": {
+        "yaw": 90,
+        "pitch": 8,
+        "target": [
+          0,
+          -24,
+          49
+        ],
+        "size": 126
+      }
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "screenshot",
+      "path": "tied.png"
+    }
+  ]
+}

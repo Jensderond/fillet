@@ -1,0 +1,80 @@
+{
+  "start": {
+    "open": "Wall hook with fins.fillet"
+  },
+  "fixture": "fixtures/Wall hook with fins.fillet",
+  "orientation": "landscape",
+  "outDir": "../../../build/docs-shots/supports",
+  "steps": [
+    {
+      "do": "panel",
+      "name": "browser",
+      "show": false
+    },
+    {
+      "do": "mcp",
+      "tool": "hole",
+      "arguments": {
+        "name": "Hole 1",
+        "body": "Hook",
+        "diameter": 8,
+        "through_all": true,
+        "face": {
+          "type": "plane",
+          "extreme": "-z",
+          "normal": [
+            0,
+            0,
+            -1
+          ],
+          "min_area": 1000
+        },
+        "points": [
+          [
+            0,
+            -22,
+            40
+          ]
+        ]
+      }
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "mcp",
+      "tool": "set_view",
+      "arguments": {
+        "yaw": 32,
+        "pitch": 22,
+        "zoom": 1.2
+      }
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "screenshot",
+      "path": "stale.png"
+    },
+    {
+      "do": "dump",
+      "path": "stale.txt"
+    },
+    {
+      "do": "tap",
+      "label": "Step 13, Supports 1"
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "screenshot",
+      "path": "refit.png"
+    },
+    {
+      "do": "dump",
+      "path": "refit.txt"
+    }
+  ]
+}

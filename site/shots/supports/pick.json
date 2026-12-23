@@ -1,0 +1,70 @@
+{
+  "start": {
+    "open": "Wall hook.fillet"
+  },
+  "fixture": "fixtures/Wall hook.fillet",
+  "orientation": "landscape",
+  "outDir": "../../../build/docs-shots/supports",
+  "steps": [
+    {
+      "do": "panel",
+      "name": "browser",
+      "show": false
+    },
+    {
+      "do": "mcp",
+      "tool": "set_view",
+      "arguments": {
+        "yaw": 32,
+        "pitch": -20,
+        "zoom": 1.2
+      }
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "tap",
+      "x": 500,
+      "y": 480
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "screenshot",
+      "path": "underside.png"
+    },
+    {
+      "do": "dump",
+      "path": "underside.txt"
+    },
+    {
+      "do": "tap",
+      "label": "Add supports"
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "mcp",
+      "tool": "set_view",
+      "arguments": {
+        "yaw": 32,
+        "pitch": 22,
+        "zoom": 1.2
+      }
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "screenshot",
+      "path": "picked.png"
+    },
+    {
+      "do": "dump",
+      "path": "picked.txt"
+    }
+  ]
+}
