@@ -9,6 +9,8 @@ extension Supports {
     static let toolSymbol = "square.stack.3d.down.right"
     /// The fins in the browser, filled like the other bodies' cubes.
     static let bodySymbol = "square.stack.3d.down.right.fill"
+    /// Moving the step behind the one that changed the part.
+    static let refitSymbol = "arrow.right.to.line"
 }
 
 /// The faces of each body that lean out too far, with the shape, angle and bed they were found for.
@@ -30,9 +32,8 @@ private enum SupportedFaceCache {
 extension DesignSession {
     /// Fins under the picked faces that lean out. With none of those picked, Fillet finds the
     /// overhangs: of the picked bodies, else of every visible one, as the agents' tool does: a
-    /// hidden body is often a model of what the part holds, which isn't printed. `angle` is what
-    /// counts as an overhang, the step's default when nil.
-    func startSupports(angle: Double? = nil) {
+    /// hidden body is often a model of what the part holds, which isn't printed.
+    func startSupports() {
         let parts = Set(model.bodies.filter { !$0.isSupport }.map(\.ref))
         guard !parts.isEmpty else { message = "Create a body first"; return }
         let faces = overhangingSelection.compactMap { model.faceRef(body: $0.0, face: $0.1) }
@@ -41,18 +42,7 @@ extension DesignSession {
         selection = []
         beginNewFeature(Feature(name: nextName("Supports"), .supports(Supports(
             // No bodies means every body, also one made before this step later on.
-            bodies: Set(bodies) == parts || !faces.isEmpty ? [] : bodies, faces: faces, angle.map { [.angle: Expr($0)] } ?? [:]))))
-    }
-
-    /// Fins for what the print check found. The check may count gentler slopes than the step does
-    /// (45° unless changed); when those are all there is, the step takes the check's angle, so it
-    /// never answers "no overhangs" to the one that was just pointed out.
-    func startSupportsFromCheck() {
-        selection = []
-        let steep = model.bodies.contains { body in
-            !body.isSupport && !hiddenBodies.contains(body.ref) && !overhangingFaces(of: body.ref).isEmpty
-        }
-        startSupports(angle: steep ? nil : min(overhangAngle, Self.supportsAngle))
+            bodies: Set(bodies) == parts || !faces.isEmpty ? [] : bodies, faces: faces))))
     }
 
     /// The overhang angle a new step starts with.
@@ -80,27 +70,6 @@ extension DesignSession {
     /// The newest Supports step before the rollback marker.
     var lastSupportsStep: Feature? {
         document.activeFeatures.last { if case .supports = $0.kind { !$0.suppressed } else { false } }
-    }
-
-    /// The last step that changed a part after the open Supports step made fins for it, when that is
-    /// so and the step can move behind it: the fins fit the part as it was (the step warns).
-    var stepSupportsShouldFollow: Feature? {
-        guard let id = editing?.feature, let own = document.index(of: id), let report = model.supports[id] else { return nil }
-        let fins = model.body(BodyRef(id))
-        let changes = report.regions.compactMap { region -> Int? in
-            guard case .carried = region.outcome, let last = model.body(region.body)?.lastFeature, last != fins?.lastFeature else { return nil }
-            return document.index(of: last)
-        }
-        guard let target = changes.max(), target > own, document.canMoveFeature(id, to: target) else { return nil }
-        return document.features[target]
-    }
-
-    /// Moves the open Supports step right behind `step`, as part of its edit.
-    func moveSupports(behind step: UUID) {
-        guard let id = editing?.feature else { return }
-        updateEditingDocument { doc in
-            if let target = doc.index(of: step) { try? doc.moveFeature(id, to: target) }
-        }
     }
 
     // MARK: Picking

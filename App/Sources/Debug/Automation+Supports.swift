@@ -43,7 +43,8 @@ extension DebugAutomation {
         }
 
         check(session.unavailableReason(.supports) == nil, "Supports is available with a body")
-        check((session.printAnalysis?.overhangCount ?? 0) > 0, "the print check finds the overhangs")
+        await session.updatePrintCheck()
+        check(session.printCheck?.overhangs.needsSupports == true, "the print check finds the overhangs")
         await snap(session, "12a-supports-print-check")
 
         // A picked underside starts the step on just that face.
@@ -60,7 +61,7 @@ extension DebugAutomation {
         await settle(session)
 
         // From the print check: every overhang.
-        session.startSupportsFromCheck()
+        session.startSupports()
         await settle(session)
         check(session.pickMode == .faces && supports()?.faces.isEmpty == true, "from the print check, Fillet finds the overhangs")
         check(session.model.error(for: session.editing?.feature ?? UUID()) == nil, "the step works")
@@ -113,9 +114,11 @@ extension DebugAutomation {
         await settle(session)
         check(session.document.features.last?.name == "Supports 1" && session.failedFeatures.isEmpty, "Supports 1 committed, nothing failed")
         checkUndoState(session, expectUndo: true, "Undo available after Supports 1")
-        let print = session.printAnalysis
-        check(print?.overhangArea == 0 && (print?.carriedArea ?? 0) > 2000,
-              "the print check leaves nothing in the air (\(print?.overhangArea ?? -1) mm² open, \(print?.carriedArea ?? -1) carried)")
+        await session.updatePrintCheck()
+        let verdict = session.printCheck?.overhangs
+        check(verdict?.open == 0 && (verdict?.carried ?? 0) > 2000,
+              "the print check leaves nothing in the air (\(verdict?.open ?? -1) mm² open, \(verdict?.carried ?? -1) carried)")
+        check((session.printCheck?.finGrams ?? 0) > 1, "and weighs the fins: \(session.printCheck?.finGrams ?? 0) g")
         session.showOverhangs = true
         check(session.makeScene().bodies.allSatisfy { $0.overhangFaces?.isEmpty == true }, "no overhang tint on what fins hold, or on the fins")
         session.showOverhangs = false
@@ -134,6 +137,12 @@ extension DebugAutomation {
         session.includesSupports = true
         if let fins = fins() { session.hiddenBodies.insert(fins.ref) }
         check(!session.includesSupports, "hidden fins stay out of an export, and the switch says so")
+        await session.updatePrintCheck()
+        check(session.printCheck?.overhangs.needsSupports == true && !session.hiddenFins.isEmpty, "hidden, they hold nothing up")
+        if let step = session.document.features.last { session.beginEdit(step.id) }
+        check(session.makeScene().bodies.allSatisfy(\.visible), "but editing them shows them")
+        session.cancelEdit()
+        await settle(session)
         session.includesSupports = true
         check(session.hiddenBodies.isEmpty && session.exportBodies.count == 2, "switching them on shows them again")
 
@@ -155,9 +164,9 @@ extension DebugAutomation {
         check(session.model.warning(for: step)?.contains("Notch") == true, "fins for the old shape: \(session.model.warning(for: step) ?? "no warning")")
         session.beginEdit(step.id)
         await settle(session)
-        check(session.stepSupportsShouldFollow?.name == "Notch", "the inspector offers to move it behind the notch")
+        check(session.staleSupports?.change.name == "Notch", "the inspector offers to refit it after the notch")
         await snap(session, "12j-supports-stale")
-        if let notch = session.stepSupportsShouldFollow { session.moveSupports(behind: notch.id) }
+        if let (stale, notch) = session.staleSupports { session.refitSupports(stale.id, after: notch.id) }
         await settle(session)
         check(session.document.features.last?.id == step.id && session.model.warning(for: step) == nil,
               "behind it the fins fit again: \(report()?.headline ?? "no report")")

@@ -43,20 +43,21 @@ struct SelectionInspector: View {
                 .buttonStyle(PrimaryButtonStyle())
             }
             Hint("Start with Sketch in the toolbar, draw a profile on the bed, then Extrude it.", symbol: "pencil.and.outline")
-        } else if let a = session.printAnalysis {
-            let open = a.overhangArea, carried = a.carriedArea > 0
+        } else {
             VStack(spacing: 0) {
-                CheckRow(state: a.fitsOnBed ? .ok : .bad, title: "Fits the bed",
-                         detail: a.fitsOnBed ? (a.fitsOnlyRotated ? "Rotate 90° in the slicer" : "\(fmt(a.size.x)) × \(fmt(a.size.y)) × \(fmt(a.size.z)) mm")
-                                             : "\(fmt(a.size.x)) × \(fmt(a.size.y)) × \(fmt(a.size.z)) mm is too big")
-                Theme.hairline.frame(height: 1)
-                CheckRow(state: open == 0 ? .ok : .warn, title: open == 0 && !carried ? "No overhangs" : "Overhangs",
-                         detail: open > 0 ? "\(fmt(open)) mm² past \(Int(session.overhangAngle))°\(carried ? " without fins" : "")"
-                             : carried ? "Carried by Supports" : "Prints without supports",
-                         action: open == 0 ? nil : ("Show", { session.showOverhangs = true }))
-                Theme.hairline.frame(height: 1)
-                CheckRow(state: a.isWatertight ? .ok : .bad, title: a.isWatertight ? "Watertight" : "Not watertight",
-                         detail: a.watertightIssue ?? "Safe to slice")
+                if let check = session.printCheck {
+                    let a = check.analysis
+                    CheckRow(state: a.fitsOnBed ? .ok : .bad, title: "Fits the bed",
+                             detail: a.fitsOnBed ? (a.fitsOnlyRotated ? "Rotate 90° in the slicer" : "\(fmt(a.size.x)) × \(fmt(a.size.y)) × \(fmt(a.size.z)) mm")
+                                                 : "\(fmt(a.size.x)) × \(fmt(a.size.y)) × \(fmt(a.size.z)) mm is too big")
+                    Theme.hairline.frame(height: 1)
+                    overhangs(check.overhangs)
+                    Theme.hairline.frame(height: 1)
+                    CheckRow(state: a.isWatertight ? .ok : .bad, title: a.isWatertight ? "Watertight" : "Not watertight",
+                             detail: a.watertightIssue ?? "Safe to slice")
+                } else {
+                    CheckRow(state: .busy, title: "Checking the print…", detail: "")
+                }
                 let failed = session.failedFeatures
                 if let first = failed.first {
                     Theme.hairline.frame(height: 1)
@@ -68,22 +69,60 @@ struct SelectionInspector: View {
             .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.raised))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline))
 
-            // Where an overhang turns up is where fins are wanted.
-            if open > 0 {
-                PanelSection("Next") {
-                    if let step = session.lastSupportsStep {
-                        ActionRow(symbol: Supports.toolSymbol, title: "Edit \(step.name)") { session.beginEdit(step.id) }
-                    } else {
-                        ActionRow(symbol: Supports.toolSymbol, title: "Add supports") { session.startSupportsFromCheck() }
+            if let check = session.printCheck {
+                supportsAction(check.overhangs)
+                PanelSection("Material") {
+                    Grid(alignment: .leading, horizontalSpacing: Theme.Space.l, verticalSpacing: Theme.Space.s) {
+                        row("Volume", "\(fmt(check.analysis.volume / 1000)) cm³")
+                        if check.finVolume > 0 {
+                            row("Part, solid", "\(fmt(check.partGrams)) g PLA")
+                            row("Fins", "\(fmt(check.finGrams)) g PLA")
+                        } else {
+                            row("PLA, solid", "\(fmt(check.partGrams)) g")
+                        }
+                        row("Bodies", "\(session.model.bodies.count { !$0.isSupport })")
                     }
                 }
             }
+        }
+    }
 
-            PanelSection("Material") {
-                Grid(alignment: .leading, horizontalSpacing: Theme.Space.l, verticalSpacing: Theme.Space.s) {
-                    row("Volume", "\(fmt(a.volume / 1000)) cm³")
-                    row("PLA, solid", "\(fmt(a.grams(.pla))) g")
-                    row("Bodies", "\(session.model.bodies.count { !$0.isSupport })")
+    private var look: (String, () -> Void) {
+        session.showOverhangs ? ("Hide", { session.showOverhangs = false }) : ("Show", { session.showWorstOverhang() })
+    }
+
+    /// The check's line about overhangs: whether something has to be done, and only then a warning.
+    @ViewBuilder private func overhangs(_ v: OverhangVerdict) -> some View {
+        if let (step, change) = session.staleSupports {
+            CheckRow(state: .warn, title: "\(step.name) no longer fits", detail: "\(change.name) came after it")
+        } else if v.needsSupports {
+            // The step's own count when it knows them, so the numbers here and there are the same.
+            let known = v.unseen == 0
+            CheckRow(state: .warn, title: known ? "\(v.bare.count) \(v.bare.count == 1 ? "overhang" : "overhangs") without fins" : "Overhangs",
+                     detail: "\(fmt(v.open)) mm² \(known ? "in the air" : "need supports")", action: look)
+        } else if v.carried > 0 {
+            CheckRow(state: .ok, title: "Overhangs", detail: "Carried by Supports")
+        } else if v.gentle > 0 {
+            CheckRow(state: .ok, title: "Gentle overhangs",
+                     detail: "\(fmt(session.overhangAngle))° to \(fmt(session.alarmingOverhangAngle))°: usually print without supports", action: look)
+        } else {
+            CheckRow(state: .ok, title: "No overhangs", detail: "Prints without supports")
+        }
+    }
+
+    /// What to do about it. Where an overhang turns up is where fins are wanted.
+    @ViewBuilder private func supportsAction(_ v: OverhangVerdict) -> some View {
+        let stale = session.staleSupports, hidden = session.hiddenFins
+        if stale != nil || v.needsSupports {
+            PanelSection("Next") {
+                if let (step, change) = stale {
+                    ActionRow(symbol: Supports.refitSymbol, title: "Refit after \(change.name)") { session.refitSupports(step.id, after: change.id) }
+                } else if !hidden.isEmpty {
+                    ActionRow(symbol: "eye", title: "Show supports") { session.hiddenBodies.subtract(hidden) }
+                } else if let step = session.lastSupportsStep {
+                    ActionRow(symbol: Supports.toolSymbol, title: "Edit \(step.name)") { session.beginEdit(step.id) }
+                } else {
+                    ActionRow(symbol: Supports.toolSymbol, title: "Add supports") { session.startSupports() }
                 }
             }
         }
@@ -211,54 +250,7 @@ struct SelectionInspector: View {
     private func fmt(_ v: Double) -> String { ExprField.format((v * 100).rounded() / 100) }
 }
 
-/// The last print check: the inspector asks on every redraw and the overhang tint on every change
-/// to the scene, and on a detailed part it takes a while.
-@MainActor
-private enum PrintCheckCache {
-    struct Entry {
-        var bodies: [EvaluatedBody]
-        var angle: Double
-        var preset: PrinterPreset
-        var supports: [UUID: SupportsReport]
-        var analysis: PrintAnalysis
-        /// See `openOverhangFaces`; nil until asked for.
-        var openFaces: [BodyRef: Set<Int>]?
-    }
-    static var last: Entry?
-}
-
 extension DesignSession {
-    /// Print check of all visible bodies. The overhangs in it are the ones nothing holds up.
-    var printAnalysis: PrintAnalysis? { printCheck?.analysis }
-
-    /// Per visible body, the faces with an overhang that nothing holds up, for the overhang tint. Nil
-    /// without a Supports step: then every overhang is one, however the angle cuts through a face.
-    var openOverhangFaces: [BodyRef: Set<Int>]? {
-        guard !model.supports.isEmpty, let check = printCheck else { return nil }
-        if let known = check.openFaces { return known }
-        var faces: [BodyRef: Set<Int>] = [:]
-        for body in check.bodies { faces[body.ref] = [] }
-        for face in check.analysis.overhangFaces(of: check.bodies.map { model.meshes[$0.ref] ?? .empty }) {
-            faces[check.bodies[face.mesh].ref, default: []].insert(face.face)
-        }
-        PrintCheckCache.last?.openFaces = faces
-        return faces
-    }
-
-    private var printCheck: PrintCheckCache.Entry? {
-        let bodies = model.bodies.filter { !hiddenBodies.contains($0.ref) && model.meshes[$0.ref] != nil }
-        guard !bodies.isEmpty else { return nil }
-        let preset = document.printerPreset
-        if let last = PrintCheckCache.last, last.angle == overhangAngle, last.preset == preset, last.supports == model.supports,
-            last.bodies.elementsEqual(bodies, by: { $0.ref == $1.ref && $0.shape === $1.shape && $0.textures == $1.textures })
-        { return last }
-        let entry = PrintCheckCache.Entry(
-            bodies: bodies, angle: overhangAngle, preset: preset, supports: model.supports,
-            analysis: model.printAnalysis(of: bodies, preset: preset, overhangAngleDegrees: overhangAngle))
-        PrintCheckCache.last = entry
-        return entry
-    }
-
     /// Minimum distance between two selected faces/edges/bodies.
     var selectionDistance: Double? {
         guard selection.count == 2 else { return nil }
@@ -333,7 +325,7 @@ struct CheckRow: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(Theme.body.weight(.semibold)).foregroundStyle(state == .busy ? Theme.inkSecondary : Theme.ink)
-                Text(detail).font(Theme.caption.monospacedDigit()).foregroundStyle(Theme.inkSecondary)
+                if !detail.isEmpty { Text(detail).font(Theme.caption.monospacedDigit()).foregroundStyle(Theme.inkSecondary) }
                 if stacked, let action {
                     Button(action.0, action: action.1).buttonStyle(InlineButtonStyle()).padding(.top, Theme.Space.xs)
                 }

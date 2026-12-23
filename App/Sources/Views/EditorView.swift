@@ -179,6 +179,7 @@ struct EditorContent: View {
         }
         #endif
         #endif
+        .task(id: session.printCheckSubject) { await session.updatePrintCheck() }
         // The agent pill stays up a moment after each step, so a run of steps reads as one stretch of work.
         .task(id: AgentHub.shared.lastActivity) {
             agentWorking = AgentHub.shared.isWorking(on: session)

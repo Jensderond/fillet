@@ -74,6 +74,11 @@ final class DesignSession {
     /// runs (see `staleReliefBodies`).
     private(set) var modelDocument: Document
     private(set) var isRecomputing = false
+    /// Goes up with every recompute that lands.
+    private(set) var modelRevision = 0
+    /// The last print check and what it is of (see `updatePrintCheck`).
+    var printCheck: PrintCheck?
+    @ObservationIgnored var printCheckedSubject: PrintCheck.Subject?
     /// What an export running in the background is doing ("Building the textured print mesh"),
     /// shown in the viewport's status pill; nil when none runs.
     var exportStatus: String?
@@ -415,6 +420,7 @@ final class DesignSession {
                 let previousStatus = self.model.status
                 self.model = result
                 self.modelDocument = doc
+                self.modelRevision += 1
                 self.measure?.dropStale(in: result)
                 self.reframeAfterRecompute(previousBodyCount: previousBodies)
                 self.announceFailures(previous: previousStatus)

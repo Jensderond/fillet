@@ -22,9 +22,9 @@ struct SupportsInspector: View {
         let updating = session.isEditedSupportsUpdating
         let report = session.supportsReport(session.editing?.feature)
         // Behind the header's warning about it, as it is the way out.
-        if let changed = session.stepSupportsShouldFollow {
-            Button { session.moveSupports(behind: changed.id) } label: {
-                Label("Move behind \(changed.name)", systemImage: "arrow.right.to.line").frame(maxWidth: .infinity)
+        if let (step, change) = session.staleSupports, step.id == session.editing?.feature {
+            Button { session.refitSupports(step.id, after: change.id) } label: {
+                Label("Refit after \(change.name)", systemImage: Supports.refitSymbol).frame(maxWidth: .infinity)
             }
             .buttonStyle(SecondaryButtonStyle())
         }
