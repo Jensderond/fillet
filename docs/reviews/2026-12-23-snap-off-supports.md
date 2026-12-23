@@ -157,10 +157,7 @@ shown.
 1. **Publish the site before 0.11.0.** The notice, the README and the guide link to
    `fillet.jsdr.dev/guides/supports/`, which doesn't exist until then. The guide's links to the calibration
    print work once this branch is on `master`.
-2. **A line for `CLAUDE.md`**, under Releasing. I didn't add it, since that file steers every agent:
-   > A release with something new needs an entry in `Sources/FilletCore/WhatsNew/WhatsNewItem.swift` with
-   > its version, and its guide page online before you publish.
-3. **After the calibration print**: which tooth width and gap become the default.
+2. **After the calibration print**: which tooth width and gap become the default.
 
 ## Found on the way, not part of this
 
