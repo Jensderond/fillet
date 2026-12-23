@@ -1,6 +1,6 @@
 # Which fins snap off best on your printer?
 
-Fillet's snap-off supports are tuned on sliced files. How well a fin really breaks off, only a print can tell. This one takes about 64 minutes and 24 g: eight ledges on one spine, each held up by other fins.
+Fillet's snap-off supports are tuned on sliced files. How well a fin really breaks off, only a print can tell. This one takes about 68 minutes and 25 g: eight ledges on one spine, each held up by other fins.
 
 ## The eight ledges
 
