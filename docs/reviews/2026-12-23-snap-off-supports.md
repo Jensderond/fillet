@@ -162,8 +162,10 @@ shown.
 ## Found on the way, not part of this
 
 - Extruding two or more sketch regions at once fills their holes (two 10 mm squares with 6 mm holes give
-  200 mm³ instead of 128). It was there before tonight. I left it alone.
-- A script can lock up while a tool is working, because its JavaScript runs on the main thread. It hung a
-  test twice. Also from before.
+  200 mm³ instead of 128). It was there before tonight, so I left it alone. Fixed since.
+- Fixed since: a script test could wait for ever, and did so three times that night. The script waited for a
+  tool that needed the main thread, and the main thread waited for the script, to clean up after the
+  JavaScript engine it had made. Also from before. Only the tests made that engine on the main thread, so
+  `fillet run`, `fillet repl` and `run_script` didn't hang.
 - Fixed, because it blocked the work: the app crashed when the iPad turned while a design was opening, and
   the docs screenshots didn't work on iOS 27.
