@@ -102,10 +102,23 @@ extension DebugAutomation {
         check((report()?.fins ?? 0) > all && !session.isEditedSupportsUpdating, "5 mm apart takes more fins: \(report()?.headline ?? "no report")")
         await snap(session, "12g-supports-spacing")
 
+        // Back to all of them: the ledge the picks left out is looked at again, and needs nothing.
+        session.updateEditing { f in
+            if case .supports(var s) = f.kind { s.faces = []; f.kind = .supports(s) }
+        }
+        await settle(session)
+        check(report()?.leftOut?.title == "1 left out", "the ledge prints without: \(report()?.leftOut?.reasons ?? "not looked at")")
+
         session.commitEdit()
         await settle(session)
         check(session.document.features.last?.name == "Supports 1" && session.failedFeatures.isEmpty, "Supports 1 committed, nothing failed")
         checkUndoState(session, expectUndo: true, "Undo available after Supports 1")
+        let print = session.printAnalysis
+        check(print?.overhangArea == 0 && (print?.carriedArea ?? 0) > 2000,
+              "the print check leaves nothing in the air (\(print?.overhangArea ?? -1) mm² open, \(print?.carriedArea ?? -1) carried)")
+        session.showOverhangs = true
+        check(session.makeScene().bodies.allSatisfy { $0.overhangFaces?.isEmpty == true }, "no overhang tint on what fins hold, or on the fins")
+        session.showOverhangs = false
         await snap(session, "12h-supports-done")
 
         // The fins, picked, lead back to their step.
@@ -134,6 +147,22 @@ extension DebugAutomation {
         } else {
             log("no undo manager in this host; undo checks skipped")
         }
+
+        // A later step changes the part under them: the step says so and can move behind it.
+        session.perform("Notch") { doc in _ = doc.addFeature(box("Notch", x: 30, z: 25, [12, 12, 20], .cut)) }
+        await settle(session)
+        guard let step = session.document.features.first(where: { $0.name == "Supports 1" }) else { check(false, "the step is there"); return }
+        check(session.model.warning(for: step)?.contains("Notch") == true, "fins for the old shape: \(session.model.warning(for: step) ?? "no warning")")
+        session.beginEdit(step.id)
+        await settle(session)
+        check(session.stepSupportsShouldFollow?.name == "Notch", "the inspector offers to move it behind the notch")
+        await snap(session, "12j-supports-stale")
+        if let notch = session.stepSupportsShouldFollow { session.moveSupports(behind: notch.id) }
+        await settle(session)
+        check(session.document.features.last?.id == step.id && session.model.warning(for: step) == nil,
+              "behind it the fins fit again: \(report()?.headline ?? "no report")")
+        session.commitEdit()
+        await settle(session)
     }
 
     /// A snapshot while the step is still being recomputed.
