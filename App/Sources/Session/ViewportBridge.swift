@@ -74,6 +74,7 @@ extension DesignSession {
         var scene = ViewportScene()
         let selected = Set(selection.compactMap(\.pickTarget))
         let stale = fadesStaleRelief ? staleReliefBodies : []
+        let openOverhangs = showOverhangs ? openOverhangFaces : nil
         for body in model.bodies {
             let mesh = model.meshes[body.ref] ?? .empty
             var highlight = BodyHighlight.none
@@ -91,6 +92,7 @@ extension DesignSession {
             // Only the relief fades: it's what takes the time to rebuild, and the faces it's on
             // say which texture is out of date.
             if stale.contains(body.ref) { shown.fadedFaces = texturedFaces(of: body) }
+            if let openOverhangs { shown.overhangFaces = body.isSupport ? [] : openOverhangs[body.ref] }
             if body.isSupport, editingSupports != nil {
                 // Taps go through the fins to the overhang they stand in front of.
                 shown.pickable = false

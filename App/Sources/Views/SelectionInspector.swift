@@ -44,14 +44,14 @@ struct SelectionInspector: View {
             }
             Hint("Start with Sketch in the toolbar, draw a profile on the bed, then Extrude it.", symbol: "pencil.and.outline")
         } else if let a = session.printAnalysis {
-            let open = session.openOverhangArea(a), carried = session.showsCarriedOverhangs
+            let open = a.overhangArea, carried = a.carriedArea > 0
             VStack(spacing: 0) {
                 CheckRow(state: a.fitsOnBed ? .ok : .bad, title: "Fits the bed",
                          detail: a.fitsOnBed ? (a.fitsOnlyRotated ? "Rotate 90° in the slicer" : "\(fmt(a.size.x)) × \(fmt(a.size.y)) × \(fmt(a.size.z)) mm")
                                              : "\(fmt(a.size.x)) × \(fmt(a.size.y)) × \(fmt(a.size.z)) mm is too big")
                 Theme.hairline.frame(height: 1)
                 CheckRow(state: open == 0 ? .ok : .warn, title: open == 0 && !carried ? "No overhangs" : "Overhangs",
-                         detail: open > 0 ? "\(fmt(open)) mm² past \(Int(session.overhangAngle))°"
+                         detail: open > 0 ? "\(fmt(open)) mm² past \(Int(session.overhangAngle))°\(carried ? " without fins" : "")"
                              : carried ? "Carried by Supports" : "Prints without supports",
                          action: open == 0 ? nil : ("Show", { session.showOverhangs = true }))
                 Theme.hairline.frame(height: 1)
@@ -211,25 +211,52 @@ struct SelectionInspector: View {
     private func fmt(_ v: Double) -> String { ExprField.format((v * 100).rounded() / 100) }
 }
 
+/// The last print check: the inspector asks on every redraw and the overhang tint on every change
+/// to the scene, and on a detailed part it takes a while.
+@MainActor
+private enum PrintCheckCache {
+    struct Entry {
+        var bodies: [EvaluatedBody]
+        var angle: Double
+        var preset: PrinterPreset
+        var supports: [UUID: SupportsReport]
+        var analysis: PrintAnalysis
+        /// See `openOverhangFaces`; nil until asked for.
+        var openFaces: [BodyRef: Set<Int>]?
+    }
+    static var last: Entry?
+}
+
 extension DesignSession {
-    /// The bodies the print check is about, with their meshes: all visible ones, fins included.
-    private var checkedBodies: [(body: EvaluatedBody, mesh: Mesh)] {
-        model.bodies.filter { !hiddenBodies.contains($0.ref) }.compactMap { body in model.meshes[body.ref].map { (body, $0) } }
+    /// Print check of all visible bodies. The overhangs in it are the ones nothing holds up.
+    var printAnalysis: PrintAnalysis? { printCheck?.analysis }
+
+    /// Per visible body, the faces with an overhang that nothing holds up, for the overhang tint. Nil
+    /// without a Supports step: then every overhang is one, however the angle cuts through a face.
+    var openOverhangFaces: [BodyRef: Set<Int>]? {
+        guard !model.supports.isEmpty, let check = printCheck else { return nil }
+        if let known = check.openFaces { return known }
+        var faces: [BodyRef: Set<Int>] = [:]
+        for body in check.bodies { faces[body.ref] = [] }
+        for face in check.analysis.overhangFaces(of: check.bodies.map { model.meshes[$0.ref] ?? .empty }) {
+            faces[check.bodies[face.mesh].ref, default: []].insert(face.face)
+        }
+        PrintCheckCache.last?.openFaces = faces
+        return faces
     }
 
-    /// The overhangs in `analysis` that nothing holds up, in mm². What leans out on the fins
-    /// themselves is meant to, so it never counts.
-    func openOverhangArea(_ analysis: PrintAnalysis) -> Double {
-        let checked = checkedBodies
-        guard checked.contains(where: \.body.isSupport) else { return analysis.overhangArea }
-        return analysis.overhangFaces(of: checked.map(\.mesh)).filter { !checked[$0.mesh].body.isSupport }.reduce(0) { $0 + $1.area }
-    }
-
-    /// Print analysis of all visible bodies.
-    var printAnalysis: PrintAnalysis? {
-        let meshes = checkedBodies.map(\.mesh)
-        guard !meshes.isEmpty else { return nil }
-        return PrintAnalysis.analyze(meshes: meshes, preset: document.printerPreset, overhangAngleDegrees: overhangAngle)
+    private var printCheck: PrintCheckCache.Entry? {
+        let bodies = model.bodies.filter { !hiddenBodies.contains($0.ref) && model.meshes[$0.ref] != nil }
+        guard !bodies.isEmpty else { return nil }
+        let preset = document.printerPreset
+        if let last = PrintCheckCache.last, last.angle == overhangAngle, last.preset == preset, last.supports == model.supports,
+            last.bodies.elementsEqual(bodies, by: { $0.ref == $1.ref && $0.shape === $1.shape && $0.textures == $1.textures })
+        { return last }
+        let entry = PrintCheckCache.Entry(
+            bodies: bodies, angle: overhangAngle, preset: preset, supports: model.supports,
+            analysis: model.printAnalysis(of: bodies, preset: preset, overhangAngleDegrees: overhangAngle))
+        PrintCheckCache.last = entry
+        return entry
     }
 
     /// Minimum distance between two selected faces/edges/bodies.
