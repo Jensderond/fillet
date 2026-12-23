@@ -16,6 +16,9 @@ the fins snap off, and what they leave behind, only a print can tell.
 1. `Benchmarks/supports/calibration/snap-off-calibration.3mf`: eight labelled ledges, each
    held up by other fins. About 1 h 9 min and 25 g. Bambu's supports off, 0.2 mm layers, PLA. The
    `README.md` beside it says what to look for in each and which value to change after that.
+
+   ![The calibration print](2026-12-23-snap-off-supports/calibration.jpg)
+
 2. Then a real part with a straight ledge or a bridge. Leave figures to Bambu's tree supports.
 
 **On the iPad**
@@ -40,7 +43,8 @@ the fins snap off, and what they leave behind, only a print can tell.
 - **Agents**: the tool `supports`, `check_print` with the same verdict as the app, a guide
   (`fillet skills supports`), and all of it in scripts and the REPL.
 - **Documentation**: a guide page on the site with links from the others, and the README.
-- **What's new**: WHATS_NEW_SUMMARY
+- **What's New**: people who already used Fillet see once what a new version brings, when they open it.
+  It closes with one tap and has *Never show again*. More [below](#whats-new).
 
 ## Three rounds
 
@@ -55,6 +59,13 @@ how it was made. The first two critics were one agent; the third was new and bro
 | Tall arm (110 mm) | 21.0 g, 25 min | 10.7 g, 10 min | 10.6 g, 10 min | 10.6 g, 11 min |
 | Frog | 44.7 g, 150 min | 30.8 g, 128 min | 29.0 g, 121 min | 32.4 g, 115 min |
 
+**The first version** put the fins in the right direction from the start: across the lines the slicer lays.
+But they were loose sheets, some without a foot.
+
+![The test parts after the first version](2026-12-23-snap-off-supports/round-v1-parts.jpg)
+![The shelf's first layer from above: the lines (red) cross the fins (grey) and their teeth (blue)](2026-12-23-snap-off-supports/lines-over-fins.jpg)
+![The step on the iPad with the first real fins](2026-12-23-snap-off-supports/ipad-round-1.jpg)
+
 **Round 1: make them stand.** The first critic calculated that a 110 mm fin would bend 2 cm under the
 nozzle's drag. Now every piece has to be stiff enough, and weak neighbours are tied with small arches.
 
@@ -65,7 +76,9 @@ break above their contact and leave lumps; now the contact is the weakest place.
 the app for 25 runs and found that it contradicted itself about what needs supports, and that a wrong
 value silently became another one. Both are fixed.
 
+![The hook in the first version, round 1 and round 2](2026-12-23-snap-off-supports/hook-by-round.jpg)
 ![Tapping a fin drops the overhang it holds](2026-12-23-snap-off-supports/ipad-round-2-picking.jpg)
+![The frog's hat brim, shown from below](2026-12-23-snap-off-supports/ipad-round-2-frog.jpg)
 
 **Round 3: be honest.** The new critic's thumb wheel, box with a lip and lid with bosses broke the fins,
 and the step said all was well. On a round disc the slicer's lines ran almost along the fins. Discs now
@@ -74,6 +87,7 @@ shown.
 
 ![Under a disc the lines (red) ran along the fins](2026-12-23-snap-off-supports/disc-before.jpg)
 ![The same disc after round 3](2026-12-23-snap-off-supports/disc-after.jpg)
+![The panel says what still hangs, and shows it in red](2026-12-23-snap-off-supports/ipad-round-3-still-hangs.jpg)
 
 ## Checked
 
@@ -99,23 +113,54 @@ shown.
   version nearly everywhere. My aim of half a second on the frog isn't reached at this load.
 - **File size**: the step adds about 0.5 kB to a `.fillet` file, and 2 to 33 kB to a `.3mf`. On the frog
   that is 209 kB on 9.3 MB.
-- **Tests**: TEST_NOTE
-- **Apps**: APP_NOTE
+- **Tests**: 754, there were 626. All pass except
+  `movesOnWhenThePortIsTaken`, about the agent server's port. That isn't from this work: run in turns this
+  morning it failed 6 of 6 times both here and at the commit this started from; during the night it passed
+  most of the time. It restarts a server at once and the port isn't free yet. `findsTheAppForTheBridge`
+  beside it fails now and then too.
+- **Apps**: the iPad and the Mac app build. On the iPad simulator the script for supports passes (86 checks),
+  so does the app's full end-to-end script (194), and a run through the real document window works. The
+  Mac app was built but never opened.
 
 ## Still weak
 
 - **Never printed.** Snap-off forces, ties and toes are calculated.
 - **Round figures.** The frog needs about fifty fins and more plastic than Bambu's trees (23 g, 95 min).
   The step says so itself.
-- **Some longer lines remain** that the step counts as held: rounded-belly 19 mm, side-holes 16, a strip
-  beside a boss 15, tall 14. Most are single wall lines that hang over by less than their own width.
+- **Some longer lines remain** that the step counts as held: 19 mm on rounded-belly (a wall that hangs only
+  0.4 mm out), 16 on side-holes (its 8 mm hole, left alone on purpose), 15 on boss-lid (a 1.5 mm strip beside
+  a boss), 14 on tall (narrow strips beside a wall) and 13 under the frog's chin.
 - **A window in a thin wall** gets no fin over it. The step says so.
 - **The gap must match your layer height**, and Fillet doesn't know that height. The panel explains it.
 - **Textures** on a held-up face can reach the fins. The step warns.
 
+## What's New
+
+![What's New on the iPad's launch screen](2026-12-23-snap-off-supports/whats-new-ipad.jpg)
+![What's New on the Mac, light and dark](2026-12-23-snap-off-supports/whats-new-mac.jpg)
+
+- **Who sees it**: people who used an earlier version, once, with everything new since theirs. A fresh
+  install doesn't. It appears on the iPad's launch screen, or in its own window beside the Mac's empty
+  design, never over work.
+- **Never show again** counts however you close it. You reopen the notice, and turn it back on, under
+  **More ▸ What's New** on the iPad and **Help ▸ What's New** on the Mac.
+- **After an update through the Mac's updater**, which already shows the release notes, only a toolbar
+  button points to it.
+- **It belongs to 0.11.0**, so today's version doesn't show it. To see it in a debug build, start it with
+  `-whatsNewAsVersion 0.11.0 -whatsNewSeen 0.10.1`.
+- A next release only adds an entry to `Sources/FilletCore/WhatsNew/WhatsNewItem.swift`.
+- **Known limits**: with an iPad keyboard, Escape and Return don't close it. A Mac that never checked for
+  updates misses this first notice. On the iPad, *Acknowledgements* moved into the same **More** menu.
+
 ## For you to decide
 
-CLAUDE_NOTE
+1. **Publish the site before 0.11.0.** The notice, the README and the guide link to
+   `fillet.jsdr.dev/guides/supports/`, which doesn't exist until then. The guide's links to the calibration
+   print work once this branch is on `master`.
+2. **A line for `CLAUDE.md`**, under Releasing. I didn't add it, since that file steers every agent:
+   > A release with something new needs an entry in `Sources/FilletCore/WhatsNew/WhatsNewItem.swift` with
+   > its version, and its guide page online before you publish.
+3. **After the calibration print**: which tooth width and gap become the default.
 
 ## Found on the way, not part of this
 
@@ -123,6 +168,5 @@ CLAUDE_NOTE
   200 mm³ instead of 128). It was there before tonight. I left it alone.
 - A script can lock up while a tool is working, because its JavaScript runs on the main thread. It hung a
   test twice. Also from before.
-- The test `movesOnWhenThePortIsTaken` fails now and then, also at the commit this work started from.
 - Fixed, because it blocked the work: the app crashed when the iPad turned while a design was opening, and
   the docs screenshots didn't work on iOS 27.
