@@ -7,12 +7,9 @@ import Foundation
 extension DebugAutomation {
     /// Supports, driven like the UI, on a T: a stem with a shelf sticking out on both sides, and a
     /// narrow ledge that prints without help. The print check finds the shelf and offers fins; a
-    /// tap drops one side, then puts it back; a typed spacing, commit, export, undo and redo.
+    /// tap drops one side, then puts it back; a typed spacing, commit, export, undo and redo. Then a
+    /// rack of which fins can't reach all.
     static func supportsScenario(_ session: DesignSession) async {
-        func box(_ name: String, x: Double = 0, z: Double, _ size: [Expr], _ operation: Operation) -> Feature {
-            Feature(name: name, .primitive(Primitive(kind: .box, plane: .standard(.xy, offset: Expr(z)), position: Point2Expr(Expr(x), 0),
-                                                     dimensions: size, operation: operation)))
-        }
         session.perform("T") { doc in
             _ = doc.addFeature(box("Stem", z: 0, [12, 40, 30], .newBody))
             _ = doc.addFeature(box("Shelf", z: 30, [72, 40, 6], .join))
@@ -189,6 +186,71 @@ extension DebugAutomation {
         await settle(session)
         check(session.document.features.last?.id == step.id && session.model.warning(for: step) == nil,
               "behind it the fins fit again: \(report()?.headline ?? "no report")")
+        session.commitEdit()
+        await settle(session)
+        await partlyHeldScenario(session)
+    }
+
+    private static func box(_ name: String, x: Double = 0, y: Double = 0, z: Double, _ size: [Expr], _ operation: Operation) -> Feature {
+        Feature(name: name, .primitive(Primitive(kind: .box, plane: .standard(.xy, offset: Expr(z)), position: Point2Expr(Expr(x), Expr(y)),
+                                                 dimensions: size, operation: operation)))
+    }
+
+    /// A shelf with a block close under its left half: with a wide gap no fin fits in between, so half
+    /// of one overhang hangs free. The panel, the view and the print check all say so, once.
+    private static func partlyHeldScenario(_ session: DesignSession) async {
+        session.perform("Rack") { doc in
+            _ = doc.addFeature(box("Rack", y: 70, z: 0, [100, 4, 36], .newBody))
+            _ = doc.addFeature(box("Rack shelf", y: 58.5, z: 30, [100, 19, 6], .join))
+            _ = doc.addFeature(box("Block", x: -25, y: 58.5, z: 0, [50, 19, Expr(28.7)], .join))
+        }
+        await settle(session)
+        guard let rack = session.model.bodies.last(where: { !$0.isSupport }), session.model.bodies.count(where: { !$0.isSupport }) == 2 else {
+            check(false, "a rack beside the T (\(session.failedFeatures.map(\.reason)))"); return
+        }
+        session.selection = [.body(rack.ref)]
+        session.startSupports()
+        session.updateEditing { f in
+            if case .supports(var s) = f.kind { s.gap = 0.4; f.kind = .supports(s) }
+        }
+        await settle(session)
+        guard let step = session.editingFeature, let report = session.supportsReport(step.id), let row = session.supportedOverhangs.first else {
+            check(false, "fins under the rack"); return
+        }
+        check(session.supportedOverhangs.count == 1 && (row.fins ?? 0) > 0 && row.hanging > 300 && !row.isHeld,
+              "a part of the shelf still hangs: \(row.hanging) mm² beside \(row.fins ?? 0) fins")
+        check(report.isOpen && report.headline.hasSuffix("but not all of it"), "the summary says so: \(report.headline)")
+        check(session.model.warning(for: step)?.contains("hangs free") == true && session.inspectorWarning(for: step) == nil,
+              "the header doesn't repeat it: \(session.inspectorWarning(for: step) ?? "no warning")")
+        session.show(ShownOverhangs(regions: [row.region]))
+        await settle(session)
+        let patch = session.shownPatches.first
+        check(session.shownPatches.count == 1 && (patch?.bounds.max.x ?? 99) < 4 && abs((patch?.bounds.center.z ?? 0) - 30) < 0.1,
+              "its line points out the left half: \(patch.map { "\($0.bounds)" } ?? "nothing")")
+        check(session.camera.pitch < 0 && session.makeScene().previews.count == 1, "from below")
+        await snap(session, "12k-supports-partly-held")
+
+        session.commitEdit()
+        await settle(session)
+        await session.updatePrintCheck()
+        let verdict = session.printCheck?.overhangs
+        check(abs((verdict?.open ?? 0) - row.hanging) < 1 && verdict?.unseen == 0 && session.printCheck?.partly.count == 1,
+              "the print check counts just that as open: \(verdict?.open ?? -1) mm²")
+        session.showWorstOverhang()
+        await settle(session)
+        check(session.makeScene().previews.count == 1 && session.makeScene().bodies.allSatisfy { $0.overhangFaces?.isEmpty == true },
+              "and shows that part, not the whole shelf")
+        await snap(session, "12l-supports-partly-held-print-check")
+        session.showOverhangs = false
+
+        // With the usual gap there is room.
+        session.beginEdit(step.id)
+        session.updateEditing { f in
+            if case .supports(var s) = f.kind { s.gap = 0.2; f.kind = .supports(s) }
+        }
+        await settle(session)
+        check(session.supportedOverhangs.allSatisfy(\.isHeld) && session.supportsReport(step.id)?.isOpen == false,
+              "a narrower gap holds all of it: \(session.supportsReport(step.id)?.headline ?? "no report")")
         session.commitEdit()
         await settle(session)
     }
