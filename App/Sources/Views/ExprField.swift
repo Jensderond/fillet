@@ -2,7 +2,8 @@ import FilletCore
 import SwiftUI
 
 /// A text field for a dimension expression (`12`, `width / 2 + 3`, `1 in`, `30 deg`).
-/// Valid input is pushed live; invalid input shows the reason and is not applied.
+/// Valid input is pushed live. Anything else shows the reason and puts the value from before the
+/// typing back, so a part of what was typed is never what stays (see `ValueEntry`).
 struct ExprField: View {
     let label: String
     let value: Expr
@@ -17,15 +18,30 @@ struct ExprField: View {
     var onCommit: (() -> Void)? = nil
     let onChange: (Expr) -> Void
 
-    @State private var text = ""
-    @State private var error: String?
+    @State private var entry: ValueEntry
+    @State private var id = UUID()
     @State private var hovering = false
     @FocusState private var focused: Bool
     @Environment(\.touchTargets) private var touch
+    @Environment(\.panelFields) private var panel
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(label: String, value: Expr, kind: QuantityKind = .length, labelWidth: CGFloat? = 64, evaluator: Evaluator,
+         range: ClosedRange<Double>? = nil, onCommit: (() -> Void)? = nil, onChange: @escaping (Expr) -> Void) {
+        self.label = label; self.value = value; self.kind = kind; self.labelWidth = labelWidth; self.evaluator = evaluator
+        self.range = range; self.onCommit = onCommit; self.onChange = onChange
+        _entry = State(initialValue: ValueEntry(value))
+    }
+
+    private var error: String? { entry.problem }
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
-            HStack(spacing: Theme.Space.m) {
+            // At accessibility sizes a name of two words has its own line, instead of being cut off.
+            let stacked = typeSize.isAccessibilitySize && label.count > 9
+            let row = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Space.xs))
+                : AnyLayout(HStackLayout(spacing: Theme.Space.m))
+            row {
                 Text(label)
                     .font(Theme.body)
                     .foregroundStyle(Theme.inkSecondary)
@@ -51,15 +67,21 @@ struct ExprField: View {
         }
         .animation(Theme.Motion.hover, value: error)
         .automationFrame("field.\(label)")
-        .onAppear { text = value.source }
-        .onChange(of: value) { _, new in if !focused { text = new.source } }
-        .onChange(of: text) { _, _ in validate() }
-        .onChange(of: focused) { _, isFocused in if !isFocused { apply() } }
+        // What the panel scrolls to: with room below for the message and the panel's faded edge.
+        .background(alignment: .top) { Color.clear.id(id).padding(.top, -Theme.Space.m).padding(.bottom, -Theme.Space.xl - Theme.Space.s) }
+        .onChange(of: value) { _, new in entry.follow(new, whileTyping: focused) }
+        .onChange(of: error) { _, problem in panel?.report(id, problem) }
+        .onChange(of: focused) { _, isFocused in
+            if !isFocused { finish() }
+            panel?.focus(id, isFocused)
+        }
+        .onChange(of: panel?.wanted) { _, wanted in if wanted == id { focused = true } }
+        .onDisappear { panel?.report(id, nil) }
     }
 
     private var field: some View {
         HStack(spacing: Theme.Space.s) {
-            TextField(label, text: $text)
+            TextField(label, text: Binding(get: { entry.text }, set: { type($0) }))
                 .textFieldStyle(.plain)
                 .font(Theme.value)
                 .foregroundStyle(Theme.ink)
@@ -72,7 +94,7 @@ struct ExprField: View {
                 .focused($focused)
                 .focusedValue(\.isEditingText, focused ? true : nil)
                 .accessibilityLabel(unitName.isEmpty ? label : "\(label), \(unitName)")
-                .onSubmit(apply)
+                .onSubmit(finish)
             if !unit.isEmpty {
                 Text(unit)
                     .font(Theme.caption)
@@ -113,27 +135,13 @@ struct ExprField: View {
         }
     }
 
-    private func validate() {
-        let expr = Expr(stringLiteral: text.trimmingCharacters(in: .whitespaces))
-        do {
-            let v = try evaluator.evaluate(expr, as: kind)
-            if let range, !range.contains(v) {
-                self.error = text.isEmpty ? nil : "Use \(Self.format(range.lowerBound)) to \(Self.format(range.upperBound))\(unit.isEmpty ? "" : " \(unit)")"
-                return
-            }
-            error = nil
-            if expr != value { onChange(expr) }
-        } catch {
-            self.error = text.isEmpty ? nil : error.message
-        }
+    private func type(_ text: String) {
+        guard text != entry.text else { return }
+        if let new = entry.type(text, as: kind, in: range, using: evaluator) { onChange(new) }
     }
 
-    private func apply() {
-        validate()
-        if error != nil || text.isEmpty {
-            text = value.source
-            error = nil
-        }
+    private func finish() {
+        entry.finish()
         onCommit?()
     }
 

@@ -6,6 +6,7 @@ import SwiftUI
 struct BrowserView: View {
     @Bindable var session: DesignSession
     @Environment(\.touchTargets) private var touch
+    @State private var fields = PanelFields()
 
     private var sketches: [Feature] {
         session.document.activeFeatures.filter { if case .sketch = $0.kind { true } else { false } }
@@ -67,6 +68,8 @@ struct BrowserView: View {
             }
             .padding(Theme.Space.l)
         }
+        .modifier(KeepsFieldInView(fields: fields))
+        .environment(\.panelFields, fields)
         .background(Theme.panel)
         .dynamicTypeSize(...Theme.TypeLimit.panel)
     }

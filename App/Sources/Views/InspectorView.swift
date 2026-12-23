@@ -9,6 +9,7 @@ struct InspectorView: View {
     @Bindable var session: DesignSession
     /// Whether this inspector carries Finish sketch (the floating bar has it otherwise).
     var showsSketchFooter = true
+    @State private var fields = PanelFields()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,6 +38,7 @@ struct InspectorView: View {
             // scroll indicator flashes on opening a step for forms whose last row ends at the edge.
             // (Nothing floats over the form: a cue drawn on top would cover a live field.)
             .scrollEdgeFade()
+            .modifier(KeepsFieldInView(fields: fields))
             .scrollIndicatorsFlash(onAppear: true)
             .scrollIndicatorsFlash(trigger: session.editingFeature?.id)
             if session.sketchEditor != nil {
@@ -46,9 +48,11 @@ struct InspectorView: View {
             } else if session.pickMode == .section {
                 SectionFooter(delete: session.deleteSection, done: session.endSectionEditing)
             } else if session.editingFeature != nil {
-                InspectorFooter(cancel: session.cancelEdit, done: session.commitEdit)
+                // A value that can't be one is looked at first, rather than dropped without a word.
+                InspectorFooter(cancel: session.cancelEdit, done: { if fields.areRight() { session.commitEdit() } })
             }
         }
+        .environment(\.panelFields, fields)
         .background(Theme.panel)
         .dynamicTypeSize(...Theme.TypeLimit.panel)
     }
