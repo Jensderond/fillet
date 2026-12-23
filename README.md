@@ -79,6 +79,27 @@ To publish an update: run `scripts/release.sh`, then attach the DMG to a (pre)re
 `v<version>`. Release notes come from the release body; its *Install* and *Checksum* sections are left
 out of the in-app notes. `FILLET_UPDATE_AS_VERSION=0.3.0` makes a build act as that version, to try an update.
 
+### What's new
+
+The first launch of a version with something new shows it once to people who used Fillet before: on the
+iPad's launch screen, or on the Mac in a window next to the empty design a launch starts with. A Mac
+launch that opens a design has an orange *What's New* button in the toolbar instead, and so has the
+launch right after *Install Update*, which already showed the release notes. *Never show again* turns
+it off for later versions too. *Help ▸ What's New* (Mac) and *More ▸ What's New* on the launch screen
+(iPad) always have it, with the same switch.
+
+A release with something new needs an entry in `Sources/FilletCore/WhatsNew/WhatsNewItem.swift`; the
+comment there says what goes in it. The rules are in `WhatsNew.swift` next to it. To see the notice
+before the version is bumped, start a debug build with these launch arguments (a scheme's *Arguments*,
+`simctl launch`, or `launchArguments` in a docs-shot spec):
+
+- `-whatsNewAsVersion 0.11.0` makes the notice act as that version.
+- `-whatsNewSeen 0.10.1` makes it act as if this device last had that one, at every launch. Without
+  it, what the device really remembers counts.
+
+A launch with any `FILLET_…` variable (the automation, the UI tests, `scripts/docs-shot.sh`) never
+shows the notice, unless `-whatsNewAsVersion` asks for it.
+
 ## Layout
 
 | Path | What |

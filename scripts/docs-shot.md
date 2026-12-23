@@ -145,6 +145,10 @@ Their output is in `build/docs-shots/sample/`.
   don't match the drawing, so there it taps a measured portrait point. That is why the app opens in
   portrait and rotates afterwards. If every launch fails without a "DOCS-OPEN: New Design hit …"
   line in the log, the tap missed: compare its point in the log with the screen recording.
+- **What's New** never shows by itself in a run, so it can't cover the launch screen. To take it,
+  use `"start": "none"` with
+  `"launchArguments": ["-whatsNewAsVersion", "0.11.0", "-whatsNewSeen", "0.10.1"]` (see the README)
+  and wait 3 s for the splash.
 - **Waiting for recompute.** An `mcp` call returns once the step has been made, but the agent pill
   stays up 2.6 s and big recomputes show "Updating". `idle` (which every screenshot runs by default)
   waits for both. After loading a heavy fixture, or after a `tap` that changes the design, add an
