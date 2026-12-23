@@ -103,6 +103,7 @@ extension DesignSession {
             scene.bodies.append(shown)
         }
         scene.selection = selected.union(editingSelectionTargets())
+        if let s = editingSupports { scene.pickedLean = supportsLean(s) }
         scene.hover = hover?.pickTarget
         let preset = document.printerPreset
         scene.plate = BuildPlate(name: preset.name, size: preset.bedSize)

@@ -64,6 +64,11 @@ extension DesignSession {
         return nil
     }
 
+    /// The step's overhang angle in degrees.
+    func supportsLean(_ s: Supports) -> Double {
+        (try? model.parameters.evaluator.angleDegrees(s.angle)) ?? Self.supportsAngle
+    }
+
     /// What a Supports step found and made; nil until its first recompute, and when it failed.
     func supportsReport(_ id: UUID?) -> SupportsReport? { id.flatMap { model.supports[$0] } }
 
@@ -128,7 +133,7 @@ extension DesignSession {
         guard model.body(body)?.isSupport == false else { return "That's a fin. \(Theme.Copy.pick) the face it should hold up." }
         // One picked earlier can always be dropped, also when it no longer leans out.
         if let ref = model.faceRefBefore(body: body, displayedFace: index), position(of: ref, in: supportedFaces(s)) != nil { return nil }
-        let angle = (try? model.parameters.evaluator.angleDegrees(s.angle)) ?? Self.supportsAngle
+        let angle = supportsLean(s)
         if overhangingFaces(of: body, past: angle).contains(index) { return nil }
         return "That face doesn't lean out past \(ExprField.format(angle))°. \(Theme.Copy.pick) one from below."
     }
@@ -180,11 +185,22 @@ extension DesignSession {
         }
         var faces: [BodyRef: Set<Int>] = [:]
         for ref in supportedFaces(s) { if let i = model.resolve(ref) { faces[ref.body, default: []].insert(i) } }
+        let threshold = Float(sin(supportsLean(s) * .pi / 180)) - 0.02
         let outlines = model.bodies.flatMap { body -> [EdgeHighlight] in
-            guard let own = faces[body.ref], let edges = model.meshes[body.ref]?.edges else { return [] }
+            guard let own = faces[body.ref], let mesh = model.meshes[body.ref] else { return [] }
+            // Where a round face doesn't lean out it has no overhang to outline.
+            var upright: Set<SIMD3<Float>> = [], leaning: Set<SIMD3<Float>> = []
+            for (t, face) in mesh.triangleFaces.enumerated() where own.contains(Int(face)) {
+                for i in mesh.indices[3 * t..<3 * t + 3] {
+                    if mesh.normals[Int(i)].z < -threshold { leaning.insert(mesh.positions[Int(i)]) } else { upright.insert(mesh.positions[Int(i)]) }
+                }
+            }
+            upright.subtract(leaning)
             // Not the edges between two of them: neighbours read as one overhang.
-            return edges.indices.filter { edges[$0].count >= 2 && body.shape.edgeFaces($0).count(where: own.contains) == 1 }
-                .map { EdgeHighlight(points: edges[$0].map { Vec3(Double($0.x), Double($0.y), Double($0.z)) }) }
+            return mesh.edges.indices.filter { body.shape.edgeFaces($0).count(where: own.contains) == 1 }.flatMap { i in
+                mesh.edges[i].split(whereSeparator: upright.contains).filter { $0.count >= 2 }
+                    .map { run in EdgeHighlight(points: run.map { Vec3(Double($0.x), Double($0.y), Double($0.z)) }) }
+            }
         }
         let targets = Set(faces.flatMap { ref, own in own.map { PickTarget.face(body: ref.feature, index: $0) } })
         SupportedFaceCache.last = (s, report, shapes, targets, outlines)
