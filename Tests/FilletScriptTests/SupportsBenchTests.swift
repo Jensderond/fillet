@@ -30,8 +30,10 @@ struct SupportsBenchTests {
         #expect(report.unsupported.allSatisfy { $0.area < 4 }, "\(report.unsupported)")
         guard report.fins > 0 else { return }
         #expect(try #require(report.stiffness) >= 0.15)
+        // Nor does a knock of 0.3 N at its top lift it off what it stands on.
+        #expect(try #require(report.hold) >= 1)
         let fins = try #require(model.body(BodyRef(step.id)))
-        #expect(fins.shape.isValid && fins.shape.solidCount == report.pieces && report.pieces <= report.fins)
+        #expect(fins.shape.isValid && fins.shape.solidCount == report.pieces.count && report.pieces.count <= report.fins)
         #expect(MeshCheck.check(try fins.printMesh()).passes)
     }
 }

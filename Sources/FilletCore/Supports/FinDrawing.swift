@@ -3,7 +3,7 @@ import simd
 
 /// Turns drafts into outlines to build.
 extension SupportPlanner {
-    func finished(_ i: Int) -> SupportPlan.Fin {
+    func finished(_ i: Int, feet: [Int: [SupportPlan.Foot]]) -> SupportPlan.Fin {
         let d = drafts[i]
         func tooth(_ d: FinDraft, _ s: Double, _ surface: KeyPath<FinPiece, SIMD2<Double>>, _ sign: Double) -> SupportPlan.Tooth {
             let p = d.line.point(s), half = settings.toothWidth / 2
@@ -16,7 +16,7 @@ extension SupportPlanner {
         return SupportPlan.Fin(
             line: d.line, thickness: settings.thickness, outline: outline(d, teeth: d.teeth, toes: d.toes),
             body: outline(d, teeth: [], toes: []), teeth: d.teeth.map { tooth(d, $0, \.roof, 1) },
-            footTeeth: d.toes.map { tooth(d, $0.s, \.floor, -1) }, feet: feet(i), ribs: ribs, overhang: d.region)
+            footTeeth: d.toes.map { tooth(d, $0.s, \.floor, -1) }, feet: feet[i] ?? [], ribs: ribs, overhang: d.region)
     }
 
     private func outline(_ d: FinDraft, teeth: [Double], toes: [FinToe]) -> [SIMD2<Double>] {
@@ -28,12 +28,15 @@ extension SupportPlanner {
     func ties(_ tie: FinTie) -> [SupportPlan.Tie] {
         let length = tie.length, along = (tie.to - tie.from) / length
         let line = FinLine(along: along, offset: simd_dot(tie.from, SIMD2(-along.y, along.x))), start = simd_dot(tie.from, along)
+        // From side to side where it is square to both fins: the kernel joins what touches far quicker
+        // than what overlaps.
+        let isSquare = [tie.a, tie.b].allSatisfy { abs(simd_dot(drafts[$0].line.along, along)) < 1e-9 }, side = isSquare ? settings.thickness / 2 : 0
         return tie.levels.map { z in
-            let up = Self.tieHeight, rise = length / 2
+            let up = Self.tieHeight, rise = length / 2, a = start + side, b = start + length - side
             return SupportPlan.Tie(line: line, outline: [
-                SIMD2(start, z), SIMD2(start + rise, z + rise), SIMD2(start + length, z),
-                SIMD2(start + length, z + up), SIMD2(start + rise, z + rise + up), SIMD2(start, z + up),
-            ])
+                SIMD2(a, z + side), SIMD2(start + rise, z + rise), SIMD2(b, z + side),
+                SIMD2(b, z + side + up), SIMD2(start + rise, z + rise + up), SIMD2(a, z + side + up),
+            ], isTouching: isSquare)
         }
     }
 
@@ -73,9 +76,10 @@ extension SupportPlanner {
             let a = max(t - half, d.from), b = min(t + half, d.to)
             guard a >= s - 1e-9 else { continue }
             add(s, a, plain)
-            // As high as the surface is nearest, and no higher: level under a slope, where only its
-            // upper edge touches, and not up the side of a horn or into a hole.
-            add(a, b, plain, atLeast: d.nearest(surface, from: a, to: b, sign: sign))
+            // A tooth is as high as the surface is nearest, and no higher: level under a slope, where only
+            // its upper edge touches, and not up the side of a horn or into a hole. A toe carries the fin,
+            // so down a slope it goes into the part to touch with all of itself.
+            add(a, b, plain, atLeast: d.nearest(surface, from: a, to: b, sign: 1))
             s = b
         }
         add(s, d.to, plain)
@@ -124,65 +128,5 @@ extension SupportPlanner {
             if distance(b, a, c) < 1e-6 { result.remove(at: i) } else { i += 1 }
         }
         return result
-    }
-
-    // MARK: Feet
-
-    /// Strips on the bed along the stretches of a fin that stand on it, as wide as asked and as the
-    /// part and the other fins leave room for; and wide toes where it stands on the part.
-    private func feet(_ i: Int) -> [SupportPlan.Foot] {
-        let d = drafts[i], half = settings.thickness / 2
-        let wanted = (settings.foot ?? min(max((d.top - map.bed) / 6, 3), 6)) / 2
-        var feet = d.toes.filter { $0.width > settings.thickness }.map { toe in
-            let end = settings.toothWidth / 2
-            return SupportPlan.Foot(from: toe.s - end, to: toe.s + end, halfWidth: toe.width / 2, bottom: d.nearest(\.floor, from: toe.s - end, to: toe.s + end, sign: -1),
-                                    height: settings.gap + Self.footHeight, isToe: true)
-        }
-        guard wanted > half + 0.2 else { return feet }
-        let others = drafts.indices.filter { $0 != i }.flatMap { [drafts[$0]] + drafts[$0].ribs }
-            .filter { $0.bottom < map.bed + Self.footHeight + settings.sideGap }
-        /// How far to the side a foot can go at `s`.
-        func room(_ s: Double) -> Double {
-            let p = d.line.point(s)
-            var width = wanted
-            for o in others {
-                width = min(width, (distance(p, o.line.point(o.from), o.line.point(o.to)) - Self.footGap) / 2)
-            }
-            // Also ahead and behind: a foot's corner may be nearer to a round part than its side.
-            let around = [0, settings.sideGap - 0.01, 0.01 - settings.sideGap].map { d.line.along * $0 }, apart = max(Self.footGap, settings.sideGap)
-            for side in [1.0, -1.0] {
-                var t = half
-                while t < width + apart {
-                    t += 0.2
-                    let q = p + d.line.across * side * t
-                    guard around.allSatisfy({ map.columns.isFree(at: q + $0, from: map.bed + 1e-3, to: map.bed + Self.footHeight + settings.gap) })
-                    else { width = min(width, t - 0.2 - apart); break }
-                }
-            }
-            return width
-        }
-        var spans: [(from: Double, to: Double)] = []
-        for p in d.pieces where p.low.x <= map.bed + 1e-6 && p.low.y <= map.bed + 1e-6 {
-            if let last = spans.last, p.from - last.to < 1e-6 { spans[spans.count - 1].to = p.to } else { spans.append((p.from, p.to)) }
-        }
-        for span in spans where span.to - span.from > 0.5 {
-            // Parts of the span with about the same room, each as wide as its narrowest place.
-            let n = max(1, Int((span.to - span.from) / 0.5))
-            let step = (span.to - span.from) / Double(n)
-            let widths = (0...n).map { room(span.from + step * Double($0)) }
-            var k = 0
-            while k < n {
-                var width = min(widths[k], widths[k + 1]), end = k + 1
-                guard width > half + 0.2 else { k += 1; continue }
-                while end < n, min(widths[end], widths[end + 1]) > width * 0.75 {
-                    end += 1
-                    width = min(width, widths[end])
-                }
-                feet.append(SupportPlan.Foot(from: span.from + step * Double(k), to: span.from + step * Double(end), halfWidth: width,
-                                             bottom: map.bed, height: Self.footHeight))
-                k = end
-            }
-        }
-        return feet
     }
 }

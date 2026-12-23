@@ -1,6 +1,7 @@
 import FilletKernel
 import Foundation
 import Testing
+import simd
 
 @testable import FilletCore
 
@@ -97,7 +98,7 @@ struct SupportsRecomputeTests {
 
     @Test(arguments: [
         (SupportsValue.spacing, Expr("99"), "Spacing must be between 2 and 40 mm"),
-        (.angle, "5", "Overhang angle must be between 10 and 89°"),
+        (.angle, "5", "Hold up from must be between 10 and 89°"),
         (.foot, "-1", "Foot must be between 0 and 20 mm"),
         (.thickness, "4 * 2.5", "Thickness must be between 0.2 and 5 mm"),
         (.toothSpacing, "tooth", "Unknown"),
@@ -198,7 +199,13 @@ struct SupportsTimelineTests {
         let body = try fins(model)
         #expect(body.isSupport && body.name == "Supports" && body.lastFeature == step)
         #expect(body.shape.isValid && body.shape.solidCount == 9 && model.supports[step]?.fins == 9)
-        #expect(model.meshes[body.ref]?.indices.isEmpty == false)
+        // Its mesh, put together from the pieces', is the one the kernel makes of the whole.
+        let mesh = try #require(model.meshes[body.ref]), whole = try body.shape.tessellate()
+        #expect(mesh.triangleFaces == whole.triangleFaces && mesh.indices.count == whole.indices.count)
+        #expect(mesh.edges.count == whole.edges.count && mesh.brepVertices.count == whole.brepVertices.count)
+        for (a, b) in zip(mesh.edges, whole.edges) { #expect(simd_distance(a[0], b[0]) < 1e-3 && a.count == b.count) }
+        #expect(zip(mesh.positions, whole.positions).allSatisfy { simd_distance($0, $1) < 1e-3 })
+        #expect(zip(mesh.normals, whole.normals).allSatisfy { simd_distance($0, $1) < 1e-3 })
         #expect(model.supports[step]?.directions == [90])
         #expect(try #require(model.supports[step]?.footWidths).upperBound <= 7.4 - 0.8 + 1e-6)
         #expect(try model.warning(for: #require(document().feature(step))) == nil)
@@ -210,6 +217,27 @@ struct SupportsTimelineTests {
         // And exports with and without its fins.
         #expect(try model.bodies.toExport(includingSupports: true).printMeshes().count == 2)
         #expect(model.bodies.toExport(includingSupports: false).map(\.ref) == [BodyRef(wall)])
+    }
+
+    @Test func saysWhichFinsHoldWhat() async throws {
+        // A second overhang, on the other side.
+        var doc = document()
+        doc.features.insert(Feature(name: "Other shelf", box(60, 20, 5, y: 15, z: 20, .join)), at: 2)
+        let model = await ModelEvaluator().evaluate(doc)
+        let report = try #require(model.supports[step]), body = try fins(model)
+        #expect(report.pieces.count == body.shape.solidCount && report.pieces.reduce(0) { $0 + $1.fins } == report.fins)
+        // Every face belongs to one piece, and each piece stands under the overhang that names it.
+        #expect(report.pieces.flatMap { Array($0.faces) } == Array(0..<body.shape.faceCount))
+        #expect(abs(report.volume - body.shape.volume) < 1e-6)
+        #expect(Set(report.regions.flatMap(\.pieces)) == Set(report.pieces.indices))
+        for (r, region) in report.regions.enumerated() {
+            for piece in region.pieces {
+                #expect(report.regions(heldBy: piece) == [r])
+                let face = report.pieces[piece].faces.lowerBound, info = body.shape.faceInfo(face)
+                #expect(report.piece(ofFace: face) == piece)
+                #expect((info.centroid.y < 0) == (region.center.y < 0))
+            }
+        }
     }
 
     @Test func followsThePart() async throws {
@@ -244,7 +272,7 @@ struct SupportsTimelineTests {
         let doc = document(after: [hole])
         let model = await ev.evaluate(doc)
         let warning = try #require(model.warning(for: doc.features[2]))
-        #expect(warning.contains("“Slot” changes the part after these fins"))
+        #expect(warning.contains("“Slot” changed the part after these fins"))
         // The cut passed the fins by.
         #expect(model.body(BodyRef(step))?.lastFeature == step)
 
@@ -310,8 +338,33 @@ struct SupportsTimelineTests {
     @Test func warnsAboutATextureItHolds() async throws {
         var doc = document()
         doc.features.insert(Feature(name: "Knit", .texture(Texture(body: BodyRef(wall), pattern: .knit))), at: 2)
-        let model = await ModelEvaluator(displayMeshes: false).evaluate(doc)
-        #expect(model.warning(for: doc.features[3])?.contains("has a texture") == true)
+        let ev = ModelEvaluator(displayMeshes: false)
+        #expect(await ev.evaluate(doc).warning(for: doc.features[3])?.contains("has a texture") == true)
+        // Also when it comes after the fins.
+        doc.features.swapAt(2, 3)
+        #expect(await ev.evaluate(doc).warning(for: doc.features[2])?.contains("has a texture") == true)
+        // Not on a face they don't touch.
+        let part = try #require(await ev.evaluate(doc).body(BodyRef(wall)))
+        let top = try #require(part.shape.faceInfos.first { $0.normal.z > 0.99 })
+        doc.features[3].kind = .texture(Texture(body: BodyRef(wall), faces: [FaceRef(body: BodyRef(wall), signature: FaceSignature(top))], pattern: .knit))
+        #expect(await ev.evaluate(doc).warning(for: doc.features[2]) == nil)
+    }
+
+    /// A face inside another body has no overhang of its own: it isn't open, whatever its angle.
+    @Test func aBuriedFaceIsntAnOverhang() async throws {
+        let foot = UUID(), post = UUID(), sign = UUID(), step = UUID()
+        var doc = Document()
+        doc.features = [
+            Feature(id: foot, name: "Foot", box(36, 36, 5, y: 0, z: 0)),
+            Feature(id: post, name: "Post", box(12, 12, 52, y: 0, z: 3)),
+            Feature(id: sign, name: "Sign", box(58, 16, 6, atX: 14, y: 0, z: 42)),
+            Feature(id: step, name: "Fins", .supports(Supports())),
+        ]
+        let model = await ModelEvaluator().evaluate(doc)
+        let bare = PrintAnalysis.analyze(meshes: model.bodies.filter { !$0.isSupport }.map { model.meshes[$0.ref]! }, preset: .bambuA1Mini)
+        #expect(abs(bare.overhangArea - (12 * 12 + 58 * 16)) < 1)
+        let check = model.printAnalysis(of: model.bodies, preset: .bambuA1Mini)
+        #expect(check.overhangArea == 0 && abs(check.carriedArea - 58 * 16) < 1)
     }
 
     /// Fins of one step are in the way of the next, and need none themselves.

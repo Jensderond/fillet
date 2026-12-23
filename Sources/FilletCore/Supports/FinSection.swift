@@ -1,6 +1,7 @@
 import FilletKernel
 import Foundation
 import simd
+import Synchronization
 
 /// A line on the bed that a fin stands along.
 struct FinLine: Hashable, Sendable {
@@ -16,8 +17,9 @@ struct FinLine: Hashable, Sendable {
 /// The room a fin has along a line: at every place, the free heights over the fin's whole
 /// thickness, already less the gaps to keep.
 ///
-/// Exact, not sampled: a mesh cut to the fin's strip is made of flat polygons, so between the
-/// corners of those polygons every height runs straight. A cell goes from one corner to the next.
+/// A mesh cut to the fin's strip is made of flat polygons, so between the corners of those polygons
+/// every height runs straight, and a cell goes from one corner to the next. A fine mesh has thousands
+/// of them: where a few in a row say the same as one, they are one cell.
 struct FinSection: Sendable {
     /// Free room at one place.
     struct Room: Sendable {
@@ -51,7 +53,7 @@ struct FinSection: Sendable {
     }
 
     /// Something in the way besides the bodies: another fin, from `from` to `to` along the line.
-    struct Block: Sendable {
+    struct Block: Hashable, Sendable {
         var from, to: Double
         var low, high: Double
     }
@@ -97,11 +99,13 @@ struct FinSection: Sendable {
             return points
         }
 
+        // What is higher than all of the overhang is never in the way under it.
+        let top = map.regions[region].highest + 2
         // A hair narrower than asked: a fin stands exactly the side gap from the wall beside it.
         let slack = 1e-4
         for i in columns.trianglesNear(from: line.point(from), to: line.point(to), halfWidth: half + settings.sideGap) {
             let t = columns.triangles[Int(i)]
-            guard t.highest > map.bed else { continue }
+            guard t.highest > map.bed, t.lowest < top else { continue }
             func local(_ p: SIMD3<Double>) -> SIMD3<Double> {
                 let q = SIMD2(p: p)
                 return SIMD3(simd_dot(q, along), simd_dot(q, across) - line.offset, t.level ?? p.z)
@@ -134,8 +138,14 @@ struct FinSection: Sendable {
             obstacles.append(Obstacle(outer: start..<corners.count, inner: start..<start, side: 0, from: b.from, to: b.to))
             breaks += [b.from, b.to]
         }
-        obstacles.sort { $0.from < $1.from }
         breaks = breaks.filter { $0 >= from && $0 <= to }.sorted()
+
+        // Which obstacles are where, so a place only looks at its own.
+        let width = 0.5
+        var near = [[Int32]](repeating: [], count: max(1, Int((to - from) / width) + 1))
+        for (i, o) in obstacles.enumerated() {
+            for k in max(0, Int((o.from - from) / width))...max(0, min(near.count - 1, Int((o.to - from) / width))) where k < near.count { near[k].append(Int32(i)) }
+        }
 
         /// The heights polygon `corners[range]` spans within `side` of `s`.
         func span(_ range: Range<Int>, _ s: Double, _ side: Double) -> (Double, Double)? {
@@ -175,18 +185,22 @@ struct FinSection: Sendable {
             if end > first + 1 { blocked.removeSubrange(first + 1..<end) }
         }
 
-        func place(_ s: Double, _ active: [Int]) -> Place {
-            let p = line.point(s), free = columns.freeStretches(at: p)
+        var hits: [SolidColumns.Hit] = [], free: [SolidColumns.FreeStretch] = []
+
+        func place(_ s: Double) -> Place {
+            let p = line.point(s)
+            columns.findFreeStretches(at: p, &hits, &free)
             blocked.removeAll(keepingCapacity: true)
             surfaces.removeAll(keepingCapacity: true)
             blocked.append((-.infinity, map.bed))
-            for i in active {
-                let o = obstacles[i]
+            for i in near[min(max(Int((s - from) / width), 0), near.count - 1)] {
+                let o = obstacles[Int(i)]
+                guard o.from <= s, o.to >= s else { continue }
                 if let (low, high) = span(o.outer, s, o.side) { block(low - below, high + above) }
                 if let inner = span(o.inner, s, 0) { surfaces.append(inner) }
             }
-            for (lower, upper) in zip(free, free.dropFirst()) {
-                block((lower.ceiling?.z ?? -.infinity) - below, (upper.floor?.z ?? .infinity) + above)
+            for k in free.indices.dropLast() {
+                block((free[k].ceiling?.z ?? -.infinity) - below, (free[k + 1].floor?.z ?? .infinity) + above)
             }
             var result = Place(s: s)
             var top = -Double.infinity
@@ -222,22 +236,89 @@ struct FinSection: Sendable {
         let finest = min(max(0.004, (to - from) / 1000), 0.03)
         // Except the lowest points, where the overhang turns the sharpest.
         let tips = map.regions[region].islands.map { simd_dot(SIMD2(p: $0), along) }
-        var active: [Int] = []
-        var next = 0
-        var last = from
-        for b in breaks.dropFirst() {
-            guard b - last > finest || (b - last > 1e-6 && (b == to || tips.contains { abs($0 - b) < 1e-6 })) else { continue }
-            let inset = min(1e-5, (b - last) / 4)
-            active.removeAll { obstacles[$0].to < last }
-            while next < obstacles.count, obstacles[next].from <= b {
-                active.append(next)
-                next += 1
-            }
-            var start = place(last + inset, active), end = place(b - inset, active)
-            start.s = last
-            end.s = b
-            cells.append(Cell(start: start, end: end))
-            last = b
+        var turns = [from], isTip = [true]
+        for b in breaks.dropFirst() where b - turns[turns.count - 1] > 1e-6 {
+            let isHere = b == to || tips.contains { abs($0 - b) < 1e-6 }
+            guard isHere || b - turns[turns.count - 1] > finest else { continue }
+            turns.append(b)
+            isTip.append(isHere)
+        }
+
+        func before(_ i: Int) -> Place { place(turns[i], turns[i] - min(1e-5, (turns[i] - turns[i - 1]) / 4)) }
+        func after(_ i: Int) -> Place { place(turns[i], turns[i] + min(1e-5, (turns[i + 1] - turns[i]) / 4)) }
+        func place(_ s: Double, _ beside: Double) -> Place {
+            var p = place(beside)
+            p.s = s
+            return p
+        }
+        /// Adds the cells from one turn to another, whose places just inside are known.
+        func fill(_ i: Int, _ j: Int, _ start: Place, _ end: Place) {
+            guard j > i + 1 else { cells.append(Cell(start: start, end: end)); return }
+            // Halfway, or at a lowest point.
+            let tip = isTip[(i + 1)..<j].firstIndex(of: true), m = tip ?? (i + j) / 2, middle = after(m)
+            if tip == nil, turns[j] - turns[i] <= Self.longestRun, Self.isStraight(start, middle, end) { cells.append(Cell(start: start, end: end)); return }
+            fill(i, m, start, before(m))
+            fill(m, j, middle, end)
+        }
+        if turns.count > 1 { fill(0, turns.count - 1, after(0), before(turns.count - 1)) }
+    }
+
+    /// No wall with its side gaps is thinner than this, so none hides between the start, the middle and
+    /// the end of a run.
+    private static let longestRun = 0.5
+
+    /// Whether all heights of a place lie on the lines between those of two others.
+    private static func isStraight(_ a: Place, _ m: Place, _ b: Place) -> Bool {
+        guard a.rooms.count == m.rooms.count, m.rooms.count == b.rooms.count, a.wanted == m.wanted, m.wanted == b.wanted,
+              (a.cap == nil) == (m.cap == nil), (m.cap == nil) == (b.cap == nil),
+              (a.tilt <= SupportPlanner.toothSlope) == (m.tilt <= SupportPlanner.toothSlope), (m.tilt <= SupportPlanner.toothSlope) == (b.tilt <= SupportPlanner.toothSlope)
+        else { return false }
+        let t = (m.s - a.s) / (b.s - a.s)
+        func isOn(_ x: Double, _ y: Double, _ z: Double) -> Bool { x == y && y == z || abs(x + (z - x) * t - y) < 0.004 }
+        return zip(a.rooms, zip(m.rooms, b.rooms)).allSatisfy {
+            isOn($0.low, $1.0.low, $1.1.low) && isOn($0.high, $1.0.high, $1.1.high) && isOn($0.floor, $1.0.floor, $1.1.floor) && isOn($0.roof, $1.0.roof, $1.1.roof)
+        }
+    }
+}
+
+/// Sections looked at before. A change to the teeth or the feet moves no fin, so all of them come back.
+final class SectionCache: Sendable {
+    /// Everything a section depends on besides the map and the settings in `for`.
+    private struct Key: Hashable {
+        var line: FinLine
+        var from, to: Double
+        var region: Int
+        var blocks: [FinSection.Block]
+    }
+
+    private let sizes: SIMD3<Double>
+    private let known = Mutex<[Key: (section: FinSection, isUsed: Bool)]>([:])
+
+    init(for settings: SupportSettings) { sizes = Self.sizes(settings) }
+
+    private static func sizes(_ s: SupportSettings) -> SIMD3<Double> { SIMD3(s.thickness, s.gap, s.sideGap) }
+
+    /// Whether its sections are right for these settings.
+    func fits(_ settings: SupportSettings) -> Bool { sizes == Self.sizes(settings) }
+
+    func section(_ line: FinLine, from: Double, to: Double, region: Int, map: OverhangMap, settings: SupportSettings, blocks: [FinSection.Block]) -> FinSection {
+        // Only what touches this stretch: a fin further on changes nothing.
+        let key = Key(line: line, from: from, to: to, region: region, blocks: blocks.filter { $0.from < to && $0.to > from })
+        let found = known.withLock { known -> FinSection? in
+            known[key]?.isUsed = true
+            return known[key]?.section
+        }
+        if let found { return found }
+        let section = FinSection(line: line, from: from, to: to, region: region, map: map, settings: settings, blocks: key.blocks)
+        known.withLock { $0[key] = (section, true) }
+        return section
+    }
+
+    /// Forgets what the last plan didn't look at.
+    func trim() {
+        known.withLock { known in
+            known = known.filter(\.value.isUsed)
+            for key in known.keys { known[key]?.isUsed = false }
         }
     }
 }

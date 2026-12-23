@@ -172,18 +172,28 @@ struct SolidColumns: Sendable {
     /// The free stretches of the column at `p`, from the bottom up. Never empty: a column that meets
     /// nothing is one stretch without a floor or ceiling.
     func freeStretches(at p: SIMD2<Double>) -> [FreeStretch] {
+        var hits: [Hit] = [], stretches: [FreeStretch] = []
+        findFreeStretches(at: p, &hits, &stretches)
+        return stretches
+    }
+
+    /// A surface a column passes, from above into a body (`enters`) or out of it, going up.
+    struct Hit { var z: Double; var enters: Bool; var triangle: Int32 }
+
+    /// The same into arrays that are there already, for who asks thousands of times.
+    func findFreeStretches(at p: SIMD2<Double>, _ hits: inout [Hit], _ stretches: inout [FreeStretch]) {
         let p = p + Self.nudge
-        guard p.x >= low.x, p.y >= low.y, p.x <= high.x, p.y <= high.y else { return [FreeStretch()] }
-        var hits: [(z: Double, enters: Bool, triangle: Int32)] = []
+        hits.removeAll(keepingCapacity: true)
+        stretches.removeAll(keepingCapacity: true)
+        guard p.x >= low.x, p.y >= low.y, p.x <= high.x, p.y <= high.y else { stretches.append(FreeStretch()); return }
         let c = grid.row(p.y) * grid.columns + grid.column(p.x)
         for i in Int(starts[c])..<Int(starts[c + 1]) {
             let t = triangles[Int(items[i])]
             guard t.up != 0, Self.contains(t, p) else { continue }
-            hits.append((t.height(at: p), t.up < 0, items[i]))
+            hits.append(Hit(z: t.height(at: p), enters: t.up < 0, triangle: items[i]))
         }
         // Going in before coming out at the same height, so bodies that touch leave no slit.
         hits.sort { $0.z != $1.z ? $0.z < $1.z : $0.enters && !$1.enters }
-        var stretches: [FreeStretch] = []
         var floor: Surface?
         var depth = 0
         for hit in hits {
@@ -200,12 +210,23 @@ struct SolidColumns: Sendable {
             }
         }
         stretches.append(FreeStretch(floor: floor, ceiling: nil))
-        return stretches
     }
 
     /// Whether nothing solid lies between `from` and `to` in the column at `p`.
     func isFree(at p: SIMD2<Double>, from: Double, to: Double) -> Bool {
-        freeStretches(at: p).contains { ($0.floor?.z ?? -.infinity) <= from && ($0.ceiling?.z ?? .infinity) >= to }
+        let p = p + Self.nudge
+        guard p.x >= low.x, p.y >= low.y, p.x <= high.x, p.y <= high.y else { return true }
+        // No surface in between, and as often out of a body as into one below it.
+        let c = grid.row(p.y) * grid.columns + grid.column(p.x)
+        var depth = 0
+        for i in Int(starts[c])..<Int(starts[c + 1]) {
+            let t = triangles[Int(items[i])]
+            guard t.up != 0, t.lowest < to, Self.contains(t, p) else { continue }
+            let z = t.height(at: p)
+            if z > from && z < to { return false }
+            if z <= from { depth += t.up < 0 ? 1 : -1 }
+        }
+        return depth <= 0
     }
 
     /// Whether `p` lies in the triangle's shadow. Both triangles at an edge judge it from the same

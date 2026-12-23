@@ -88,6 +88,8 @@ struct OverhangMap: Sendable {
         var flatReach = 0.0
         var isLow = true
         var lowest: Double { parts.reduce(.infinity) { min($0, $1.lowest) } }
+        /// About its highest point: that of the nodes.
+        var highest = -Double.infinity
     }
 
     /// A lowest point or level line of a body, hanging in the air.
@@ -104,6 +106,8 @@ struct OverhangMap: Sendable {
     /// Side of a cell.
     let cell: Double
 
+    /// The part's outline near the bed, where feet are in its way: edges in no order, seen from above.
+    let bedEdges: [(a: SIMD2<Double>, b: SIMD2<Double>)]
     private var origin = SIMD2<Double>.zero
     private var width = 1
     private var height = 1
@@ -119,6 +123,8 @@ struct OverhangMap: Sendable {
 
     /// Less room below an overhang than this and nothing is stood there.
     static let minimumRoom = 1.0
+    /// Height above the bed that has to be free for a foot.
+    static let footRoom = 0.7
     static let pieceLength = 1.0
     /// How far around an island its surface counts as an overhang, however steep.
     static let islandRadius = 1.0
@@ -144,6 +150,7 @@ struct OverhangMap: Sendable {
         let hangs = columns.triangles.map { -$0.up > limit && $0.highest > bed + 0.05 && counts($0) }
         self.hangs = hangs
         islands = Self.islands(in: columns, bed: bed, counts: counts)
+        bedEdges = Self.bedEdges(of: columns)
 
         var low = SIMD2<Double>(repeating: .infinity), high = SIMD2<Double>(repeating: -.infinity)
         func include(_ p: SIMD3<Double>, _ margin: Double) {
@@ -372,10 +379,14 @@ struct OverhangMap: Sendable {
             let shadow = shadows[nodes[i].triangle] ?? 0, isWhole = shadow > 0 && cells[nodes[i].triangle] == shadow
             let area = shadow >= 4 ? t.area / Double(shadow) : cell * cell / max(-t.up, 0.2)
             regions[r].nodes.append(Int32(i))
+            regions[r].highest = max(regions[r].highest, nodes[i].z)
             regions[r].isLow = regions[r].isLow && nodes[i].isLow
             regions[r].area += area
-            regions[r].tilt += area * t.slopeSize
-            regions[r].slopes += area * SIMD3(t.slope.x * t.slope.x, t.slope.x * t.slope.y, t.slope.y * t.slope.y)
+            // The side of a horn counts as an overhang near its tip: no steeper than the rest, or it alone
+            // would say which way the overhang slopes.
+            let size = t.slopeSize, slope = t.slope * min(1, steepest / max(size, 1e-9))
+            regions[r].tilt += area * min(size, steepest)
+            regions[r].slopes += area * SIMD3(slope.x * slope.x, slope.x * slope.y, slope.y * slope.y)
             let k = regions[r].parts.firstIndex { $0.body == Int(t.body) } ?? regions[r].parts.count
             if k == regions[r].parts.count { regions[r].parts.append(Part(body: Int(t.body))) }
             regions[r].parts[k].faces.insert(Int(t.face))
@@ -488,6 +499,23 @@ struct OverhangMap: Sendable {
                 if columns.triangles[Int(node.triangle)].slopeSize < Self.carriesItself { regions[r].flatReach = max(regions[r].flatReach, node.reach) }
             }
         }
+    }
+
+    /// The sides of everything that is lower than `footRoom` above the bed.
+    private static func bedEdges(of columns: SolidColumns) -> [(a: SIMD2<Double>, b: SIMD2<Double>)] {
+        let bed = columns.low.z, high = bed + footRoom
+        var edges: [(a: SIMD2<Double>, b: SIMD2<Double>)] = []
+        for t in columns.triangles where t.lowest < high && t.highest > bed + 0.01 {
+            let corners = [t.a, t.b, t.c]
+            var cut: [SIMD2<Double>] = []
+            for i in 0..<3 {
+                let a = corners[i], b = corners[(i + 1) % 3]
+                if a.z <= high { cut.append(SIMD2(p: a)) }
+                if (a.z < high && b.z > high) || (a.z > high && b.z < high) { cut.append(SIMD2(p: a + (b - a) * ((high - a.z) / (b.z - a.z)))) }
+            }
+            for i in cut.indices { edges.append((cut[i], cut[(i + 1) % cut.count])) }
+        }
+        return edges
     }
 
     /// The points and level lines of the bodies that are lower than everything around them on the

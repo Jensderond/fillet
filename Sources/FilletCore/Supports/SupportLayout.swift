@@ -40,29 +40,34 @@ extension SupportPlanner {
             region.open.reduce(0) { $0 + abs(($1.b.x - $1.a.x) * d.y - ($1.b.y - $1.a.y) * d.x) }
         }
         let costs = candidates.map(inTheAir), least = costs.min() ?? 0
-        // On a tie, lines along what holds the overhang: fins then stick out from it and are shortest.
-        func alongHeld(_ d: SIMD2<Double>) -> Double {
-            region.edges.reduce(0) { sum, e in
-                guard e.border.holds else { return sum }
-                return sum + (held(near: e, in: region).map { abs(simd_dot($0, d)) } ?? 0)
-            }
-        }
         guard let best = candidates.indices.min(by: { costs[$0] < costs[$1] }) else { return SIMD2(1, 0) }
         // Nearly the same direction isn't a tie.
         let tied = candidates.indices.filter {
             $0 == best || (costs[$0] <= least * 1.03 + 0.5 && abs(simd_dot(candidates[$0], candidates[best])) < 0.9)
         }
-        return tied.map { candidates[$0] }.max { alongHeld($0) < alongHeld($1) } ?? candidates[best]
+        guard tied.count > 1 else { return candidates[best] }
+        // On a tie, lines along what holds the overhang: fins then stick out from it and are shortest.
+        let held = heldDirections(region)
+        let along = tied.map { k in held.reduce(0) { $0 + abs(simd_dot($1, candidates[k])) } }
+        return candidates[tied[along.indices.max { along[$0] < along[$1] }!]]
     }
 
-    /// Which way the held edge runs at `e`: only told apart along the map's own axes, which is enough for a tie.
-    func held(near e: OverhangMap.EdgePoint, in region: OverhangMap.Region) -> SIMD2<Double>? {
-        let near = region.edges.filter { $0.border.holds && simd_distance($0.point, e.point) < map.cell * 3 }
-        guard near.count > 2 else { return nil }
-        let middle = near.reduce(SIMD2<Double>.zero) { $0 + $1.point } / Double(near.count)
-        var spread = SIMD3<Double>.zero
-        for n in near { let d = n.point - middle; spread += SIMD3(d.x * d.x, d.x * d.y, d.y * d.y) }
-        return Self.mainAxis(spread).direction
+    /// Which way the edges run that hold an overhang, each point of them: only told apart along the
+    /// map's own axes, which is enough for a tie.
+    private func heldDirections(_ region: OverhangMap.Region) -> [SIMD2<Double>] {
+        let held = region.edges.filter(\.border.holds).map(\.point), reach = map.cell * 3
+        return held.compactMap { p in
+            var count = 0.0, sum = SIMD2<Double>.zero, squares = SIMD3<Double>.zero
+            for q in held {
+                let d = q - p
+                guard abs(d.x) < reach, abs(d.y) < reach, simd_length_squared(d) < reach * reach else { continue }
+                count += 1
+                sum += d
+                squares += SIMD3(d.x * d.x, d.x * d.y, d.y * d.y)
+            }
+            guard count > 2 else { return nil }
+            return Self.mainAxis(squares - SIMD3(sum.x * sum.x, sum.x * sum.y, sum.y * sum.y) / count).direction
+        }
     }
 
     /// The main axis of a symmetric matrix xx, xy, yy, and how much it stands out: 0 is not at all, 1 fully.
@@ -96,7 +101,7 @@ extension SupportPlanner {
     }
 
     /// The fin nearest to a point, when it is near enough for a tie.
-    private func nearest(to p: SIMD2<Double>) -> FinDraft? {
+    func nearest(to p: SIMD2<Double>) -> FinDraft? {
         drafts.map { (fin: $0, away: distance(p, $0.line.point($0.from), $0.line.point($0.to))) }
             .filter { $0.away < settings.spacing * 1.7 }.min { $0.away < $1.away }?.fin
     }

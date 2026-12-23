@@ -22,11 +22,16 @@ sliced with Bambu Studio 02.09.02.65 on the "0.20mm Standard @BBL A1M" profile, 
 | What | Default | Why |
 | --- | --- | --- |
 | Thickness | 0.8 mm | Two bonded lines. The A1 mini profile drops walls of 0.40 mm and thinner, and lays 0.42 to 0.6 mm twice (measured). |
-| Spacing | 6 mm, centre to centre | The overhang's first layer bridges from fin to fin: 5.2 mm in the air at 6 mm, 6.6 at 8 (measured). Up to 5 mm doesn't sag, 10 mm is the usual limit. |
+| Spacing | 8 mm, centre to centre | The overhang's first layer bridges from fin to fin: 6.6 to 7.5 mm in the air at 8 mm, 5.2 at 6 (measured). PLA bridges 10 mm without help, and every fin less saves about 0.8 g and 1.3 minutes. |
 | Gap | 0.2 mm: one layer | The first layer lands on the fin without welding to it, like a slicer's top distance. Use the layer height you print with: at 0.2 mm layers a gap of 0.15 to 0.3 always gives exactly one empty layer, 0.1 can weld, 0.4 leaves two. PETG sticks harder: use two. |
-| Teeth | 1 mm wide, every 5 mm, the end ones 1.5 mm back from a free edge | They hold the fin and the overhang to each other. Small enough to snap, big enough to print (0.45 mm gets 37 % of its plastic, measured). Right at a free edge they can turn the slicer's lines along the fins, and they'd leave their mark where it shows. |
+| Teeth | 1 mm wide, at most 5 mm apart, the end ones 1.5 mm back from a free edge | They hold the fin and the overhang to each other. Small enough to snap, big enough to print (0.45 mm gets 37 % of its plastic, measured). Right at a free edge they can turn the slicer's lines along the fins, and they'd leave their mark where it shows. |
 | Side gap | 0.4 mm | Keeps a fin's end and flanks off the walls beside it. Slicers use 0.35 mm. |
-| Foot | 0.4 mm high, a sixth of the fin's height wide, 3 to 6 mm | Bed grip: 55 instead of 15 mm² per fin (measured). Once a tooth touches the part Bambu adds no brim of its own. Never wider than leaves a side gap to the next fin's foot and to the part. A fin on the part has no foot, but the same gap and teeth as at its top, so it snaps off there too. |
+| Foot | 0.4 mm high, a sixth of the fin's height wide, 3 to 6 mm | Bed grip: 55 instead of 15 mm² per fin (measured). Once a tooth touches the part Bambu adds no brim of its own. It keeps 0.8 mm from the part and from the next foot, sideways and ahead: nearer, a squashed first layer joins them. |
+| Toes | 1 mm along the fin, 0.8 to 1.7 mm across, 7 mm apart | What a fin on the part stands on instead of a foot, see *Standing on the part*. |
+
+A fin's top and bottom keep a hair (0.0001 mm) more or less than the gap. A slicer cuts at the middle of
+a layer, and the part often has a face exactly there (25.3 mm at 0.2 mm layers): without the hair the
+fin's top comes out in shreds or a layer off (measured at 25.1 and 25.3 mm).
 
 **Teeth are what clear Bambu's warning.** "Floating cantilever" looks at the layer directly below an
 overhang. With only an air gap that layer is empty and the warning stays, however many fins there are.
@@ -40,8 +45,41 @@ layer it is high, and the slicer draws one wall around both: 7 layers at 60° fr
 under a slope gets just one, which also keeps Bambu from putting a wide brim around a loose fin. Slopes
 of 2° and more never warn, with or without fins.
 
-**Snapping off.** Rock a fin sideways about its top line until the teeth let go. The teeth are the only
+**Snapping off.** Outer fin first, foot outward: pull its foot away from the others until its teeth let
+go, then take the next one. Tied fins come apart one tie at a time that way. The teeth are the only
 contact, so what's left is a few 1 mm dots.
+
+## Standing up while it prints
+
+A tall fin is a loose sheet until its last layer, and the nozzle pushes it. Two rules decide whether
+something may stand; everything Fillet makes meets both, and a test holds all bench parts to them.
+
+- **Stiff enough**: the top pushes back with at least 0.15 N/mm. A sheet *L* long, *t* thick and *H* high
+  does 3·E·I / H³ with I = L·t³ / 12, so 19 mm long and 30 mm high gives 0.27, and 60 mm high 0.03.
+- **Held**: a knock of 0.3 N at the top asks at most 1 N/mm² of the bed at the edge of the footprint
+  (moment over section modulus, in the weakest direction), or 9 N/mm² of toes on the part, a third of
+  what a layer bond takes.
+
+What doesn't meet them gets, in this order:
+
+1. **A wider foot.** Crosses, stars and sticks get a square one, a quarter of their height wide where there
+   is room; a fin shorter than that has a foot that goes on past its ends.
+2. **Ties** to its neighbours: arches 2 mm high that lean on both fins at 45°, so they print without
+   anything below, every 15 mm up to 9 mm below the top. The last stretch stays free, so the teeth still
+   snap. Two or three fins in a group and about 12 teeth, or it doesn't come off by hand. An arch breaks at about
+   8 N when the fins are pulled apart at the foot (calculated; 3 mm high took twice that). The stiffness
+   counts how much the arches bend.
+3. **A wall across it**, when it has no neighbour.
+4. Nothing: the fin is left out, and the step says how many spots have none. The report has their places.
+
+## Standing on the part
+
+A fin with the part below it stands on toes, with arches at 45° from one to the next. The contact is the
+weakest place of the whole fin: one layer high and as small as the rule above allows, then it flares out
+and runs up into the fin within 3 mm, so it breaks at the surface. A fin 36 mm high and 28 long breaks
+there at 1.1 N at its top and just above the toes at 2.2 N (calculated). Before the toes were made this
+way it broke above them at 0.9 N, and they stayed on the part. Low fins manage with toes no wider than
+themselves. On a slope a toe goes into the part a little, or only its upper edge would touch.
 
 ## Where fins go
 
@@ -49,12 +87,13 @@ Everything works on the bodies' meshes, through *columns*: the solid and free st
 line, over all bodies at once. Bodies that overlap or stand inside each other, like the frog's, then
 read as one solid, without a boolean.
 
-1. **Find the overhangs.** A downward surface leaning out more than the *overhang angle* (55° from
+1. **Find the overhangs.** A downward surface leaning out more than the *overhang angle* (60° from
    vertical, an A1 mini prints that without help) with free space below it. Touching ones form one
    region, whatever faces they are on. With faces picked, only what lies on them counts.
-2. **Leave out what prints anyway**: a lip that reaches less than 2 mm, a ceiling whose span between
-   supported sides is no more than the spacing (the top of a small sideways hole), and anything less
-   than 1 mm above what's below it. The step says what it left out and why.
+2. **Leave out what prints anyway**: a lip that reaches less than 3 mm; a ceiling the slicer bridges
+   between two held sides, no farther apart than the spacing (the top of a small sideways hole); and a
+   rounded underside that grows out of the bed or the part in steps smaller than a line. Also anything
+   less than 1 mm above what's below it, which does need help. The step says what it left out and why.
 3. **Choose a direction.** Fins must cross the lines the slicer lays, because a line along a fin has
    nothing under it.
    - *Flat ceilings* are bridged in the direction that leaves the fewest line ends in the air: Fillet
@@ -62,16 +101,29 @@ read as one solid, without a boolean.
      to the winner. A shelf on one wall that is more than twice as long as it is deep gets fins that
      stick out from the wall; a short, deep one gets fins along it; a bridge gets fins across it.
    - *Slopes and arches*: fins run down the slope, across the layers' edges.
-   - *Round bellies and domes* slope every way: fins stand in a star around the lowest point.
+   - *Round bellies, domes and brims* slope every way: fins stand in a star, with more rays further out.
+     In the middle they cross, and the cross stands by itself.
    - A typed direction overrides all of this.
 4. **Place them.** The outermost fins stand flush under the free side edges, the rest divide the space
-   between, never further apart than the spacing. Along a wall the first fin stands one spacing away.
+   between, never further apart than the spacing. Along a wall the first fin stands one spacing away. A
+   line that would stand on the part moves up to 2 mm aside when it then stands on the bed.
    Every *island*, a lowest point where printing would start in the air, gets a fin and a tooth right
    under it.
 5. **Shape each one.** The top follows the lowest surface over the fin's whole width, less the gap. The
    bottom is the bed, or the surface below plus the gap. Where a wall comes within the side gap the fin
    stops. A very short fin is lengthened so it doesn't topple.
-6. **Tall fins** get ribs square to them, up to 85 % of their height.
+6. **Add ribs** where the slicer's outer walls run along the fins instead of across: at round corners, the
+   ends of a belly, a strip along a wall too narrow for a fin across it. A rib sticks out from a fin like
+   a shelf bracket. An edge that ends at a wall within 1.2 times the spacing needs none.
+7. **Steady them**, see above.
+8. **Leave out what can't come out again.** A piece is moved about as it stands, leaning over by up to
+   35°, until it is clear of the part or can go straight up or down. When it can't, like in a closed box,
+   a pocket with a small mouth or a jar with a narrow neck, it isn't made and the step says so. Turning
+   isn't tried, and an opening under 3 mm counts as closed.
+
+**When not to use fins.** Under a figure like the frog, round all over and high above the bed, they make a
+fence of sixty sticks. Bambu's own tree supports carry it with 23 g and 95 minutes, fins take 29 g and 121 minutes.
+From 30 fins, more than half of the area they carry being round, the step says so.
 
 ## Why the fins are a body of their own
 
@@ -111,7 +163,30 @@ an error: the step makes no body and says so, since a parameter may bring them b
 
 ## Speed
 
-A value that only shapes the fins must not analyse the part again. The evaluator keeps the part's mesh
-and its columns per shape, and the regions per angle and pick, so spacing, thickness or a tooth only
-places and builds. Typing waits for a pause like the texture fields, and the inspector says
-"Updating supports…" on the line being edited.
+A value that only shapes the fins must not analyse the part again. `SupportEngine` keeps, for the bodies
+it saw last: their meshes, the columns, the overhangs per angle and pick, the cross-sections along every
+line it looked at, and every piece it built. So
+
+- a new **tooth width** reads all sections back and builds the pieces again,
+- a new **spacing** makes new sections, and only builds pieces it hasn't seen: in a row of equal fins none.
+
+The meshes are 0.015 mm off the real surface at most, a bit coarser than what is exported: half the time
+and half the triangles for a difference that is nothing beside a layer. A section merges mesh corners up
+to 0.5 mm apart when the heights between them run straight.
+
+The print check keeps what it knows about each body's mesh, so after a change to the fins only theirs is
+new: 45 instead of 200 ms on the frog.
+
+`scripts/supports-speed.py` times versions of the command in turns, `fillet-bench --supports` shows the stages.
+In December 2026, on a busy Mac, best of several runs in ms:
+
+| Part | Step added | New spacing | New tooth width |
+| --- | ---: | ---: | ---: |
+| shelf, 14 fins | 12 | 1 | 7 |
+| tall, 110 mm high, tied | 89 | 2 to 77 | 82 |
+| hook | 83 | 2 to 15 | 64 |
+| sphere, no fins | 75 | 0 | 0 |
+| frog, 65 fins | 1450 | 490 | 465 |
+
+Of what is left most is the kernel joining tied fins into one solid. Ties that end at the fins' sides
+instead of in their middle, and are glued on, halved that.

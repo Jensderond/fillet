@@ -65,7 +65,8 @@ extension SupportPlanner {
     }
 
     /// Adds ribs under open edges that cross the row where no fin comes: the outer walls follow the
-    /// edge and would hang for all that length. A rib carries them lengthwise.
+    /// edge and would hang for all that length. A rib carries them lengthwise. An end that something
+    /// holds needs none within a spacing and a bit.
     mutating func addEdgeRibs(_ r: Int, along: SIMD2<Double>) {
         let region = map.regions[r], across = SIMD2(-along.y, along.x), half = settings.thickness / 2
         for side in [1.0, -1.0] {
@@ -90,18 +91,25 @@ extension SupportPlanner {
                 }.filter { $0.t > span.from - 0.5 && $0.t < span.to + 0.5 }.sorted { $0.t < $1.t }
                 guard let first = mine.first, let last = mine.last else { continue }
                 /// Whether something holds the edge where it ends.
-                func isHeld(_ t: Double, _ side: Double) -> Bool {
-                    map.isHeld(at: along * (span.s - side * 0.2) + across * (t + side * 0.1), z: roof(first.fin, s), outward: across * side)
+                func isHeld(_ t: Double, _ way: Double) -> Bool {
+                    map.isHeld(at: along * (span.s - side * 0.2) + across * (t + way * 0.1), z: roof(first.fin, s), outward: across * way)
                 }
                 func roof(_ k: Int, _ s: Double) -> Double {
                     drafts[k].value(s * simd_dot(drafts[k].line.along, along).rounded(), \.roof, min) ?? 0
                 }
                 for (end, fin, way) in [(span.from, first, -1.0), (span.to, last, 1.0)] {
                     let gap = abs(end - fin.t), held = isHeld(end, way)
-                    guard gap > (held ? settings.spacing * 1.25 : 2) else { continue }
+                    guard gap > (held ? settings.spacing * 1.2 : 2) else { continue }
                     let u = simd_dot(drafts[fin.fin].line.along, along).rounded()
                     // As far as leaves a spacing to what holds the edge, or to its open end.
                     addRib(to: fin.fin, at: s * u, side: way * u, reach: min(held ? gap - settings.spacing * 0.8 : gap, 2.5 * settings.spacing))
+                }
+                // Between two fins with something in between that keeps a third one out: from both.
+                for (a, b) in zip(mine, mine.dropFirst()) where b.t - a.t > settings.spacing * 1.3 {
+                    for (fin, way) in [(a.fin, 1.0), (b.fin, -1.0)] {
+                        let u = simd_dot(drafts[fin].line.along, along).rounded()
+                        addRib(to: fin, at: s * u, side: way * u, reach: (b.t - a.t - settings.spacing * 0.8) / 2)
+                    }
                 }
             }
         }
@@ -125,7 +133,7 @@ extension SupportPlanner {
         let d = drafts[k], out = d.line.across * side, root = d.line.point(s)
         guard let top = d.value(s, \.high, min), let bottom = d.value(s, \.low, max) else { return }
         let line = FinLine(along: out, offset: simd_dot(root, SIMD2(-out.y, out.x))), start = simd_dot(root, out)
-        let section = FinSection(line: line, from: start, to: start + reach, region: d.region, map: map, settings: settings,
+        let section = sections.section(line, from: start, to: start + reach, region: d.region, map: map, settings: settings,
                                  blocks: drafts.indices.filter { $0 != k }.flatMap { blocks(drafts[$0], line) })
         // Follows the overhang from the fin outwards, until something is in the way.
         var last = FinPiece(from: start, to: start, low: SIMD2(repeating: bottom), high: SIMD2(repeating: top), floor: SIMD2(repeating: bottom),

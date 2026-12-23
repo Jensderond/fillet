@@ -6,10 +6,14 @@ import Foundation
 public struct SupportsReport: Hashable, Sendable {
     /// Fins standing under the overhangs.
     public var fins = 0
-    /// The pieces they come off in: fins too thin to stand alone are tied together in groups.
-    public var pieces = 0
+    /// The pieces they come off in: fins too thin to stand alone are tied together in groups. In the
+    /// order of the solids of the fins' body.
+    public var pieces: [Piece] = []
     /// How hard the top of the weakest piece pushes back, N/mm; nil without fins.
     public var stiffness: Double?
+    /// How many times over the piece that tips over the easiest takes a knock of 0.3 N at its top; nil
+    /// without fins.
+    public var hold: Double?
     /// Contact points between the fins and the overhangs they carry.
     public var teeth = 0
     /// Contact points under fins that stand on the part instead of on the bed.
@@ -32,10 +36,55 @@ public struct SupportsReport: Hashable, Sendable {
         self.fins = fins; self.teeth = teeth; self.footTeeth = footTeeth; self.tallest = tallest; self.regions = regions
     }
 
+    /// Places on overhangs with fins that have none themselves although they need one.
+    public var bareSpots: [BareSpot] = []
+
+    /// A place on an overhang where a fin is missing.
+    public struct BareSpot: Hashable, Sendable {
+        public enum Reason: Hashable, Sendable {
+            /// A fin there couldn't stand while it prints.
+            case unsteady
+            /// It couldn't come out of the part.
+            case stuck
+            /// A corner of the outline without room for a fin near it.
+            case noRoom
+        }
+
+        /// On the overhang's surface.
+        public var point: Vec3
+        public var reason: Reason
+    }
+
     /// The overhangs that got no fins although they need them.
     public var unsupported: [Region] {
         regions.filter { if case .leftOut(let reason) = $0.outcome { !reason.printsWithout } else { false } }
     }
+
+    /// Fins that come off together: one solid of the fins' body.
+    public struct Piece: Hashable, Sendable {
+        /// Its faces, as indices on the fins' body as the step made it.
+        public var faces: Range<Int>
+        /// How many fins it has.
+        public var fins: Int
+        /// In mm³.
+        public var volume: Double
+        /// Height of its tallest fin in mm.
+        public var height: Double
+
+        public init(faces: Range<Int>, fins: Int, volume: Double, height: Double) {
+            self.faces = faces; self.fins = fins; self.volume = volume; self.height = height
+        }
+    }
+
+    /// Volume of all fins together, in mm³.
+    public var volume: Double { pieces.reduce(0) { $0 + $1.volume } }
+
+    /// The piece a face of the fins' body belongs to, as an index in ``pieces``.
+    public func piece(ofFace face: Int) -> Int? { pieces.firstIndex { $0.faces.contains(face) } }
+
+    /// The overhangs a piece holds up, as indices in ``regions``: more than one where a fin leans on
+    /// one of another overhang, or where an overhang runs over several bodies.
+    public func regions(heldBy piece: Int) -> [Int] { regions.indices.filter { regions[$0].pieces.contains(piece) } }
 
     /// One overhang: a connected stretch of a body's surface that leans out too far, over as many
     /// faces as it runs on.
@@ -50,6 +99,8 @@ public struct SupportsReport: Hashable, Sendable {
         /// Height of its lowest point, in mm.
         public var lowest: Double
         public var outcome: Outcome
+        /// The pieces that hold it up, as indices in ``SupportsReport/pieces``.
+        public var pieces: [Int] = []
 
         public init(body: BodyRef, faces: [Int], area: Double, center: Vec3, lowest: Double, outcome: Outcome) {
             self.body = body; self.faces = faces; self.area = area; self.center = center; self.lowest = lowest

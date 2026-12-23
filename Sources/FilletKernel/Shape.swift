@@ -126,6 +126,21 @@ public final class Shape: @unchecked Sendable {
 
     // MARK: Features
 
+    /// One solid from prisms that run into each other. Quick, since the result isn't tidied up or
+    /// checked: coplanar faces that meet stay apart. Quicker still when they are only `touching`: no two
+    /// overlap, they share parts of faces.
+    public static func joiningPrisms(_ shapes: [Shape], touching: Bool = false) throws -> Shape {
+        let handles: [OpaquePointer?] = shapes.map { $0.handle }
+        return try withExtendedLifetime(shapes) {
+            try make(handles.withUnsafeBufferPointer { fk_join_prisms($0.baseAddress, Int32($0.count), touching) }, "Join")
+        }
+    }
+
+    /// This shape turned and moved by a rigid `transform`, sharing its geometry: nearly free.
+    public func placed(_ transform: Transform) throws -> Shape {
+        try Shape.make(transform.m.withUnsafeBufferPointer { fk_place(handle, $0.baseAddress) }, "Move")
+    }
+
     /// Solid swept from the flat outline through `points` (in order, not closed), square to it. Quick,
     /// since nothing is checked: the outline must not cross itself.
     public static func prism(_ points: [Vec3], sweep: Vec3) throws -> Shape {

@@ -2,56 +2,187 @@ import FilletKernel
 import Foundation
 import simd
 
-/// Turns a ``SupportPlan`` into solids: one per piece that comes off.
-enum SupportBuilder {
-    /// All fins as one compound of a solid per piece; nil without fins. Built concurrently: every
-    /// piece has its own shapes.
-    static func build(_ plan: SupportPlan) throws -> Shape? {
-        guard !plan.pieces.isEmpty else { return nil }
-        var results = [Result<Shape, Error>?](repeating: nil, count: plan.pieces.count)
+/// Turns a ``SupportPlan`` into solids: one per piece that comes off, with its display mesh.
+///
+/// The kernel's part takes longer than the planning, so it is only done for pieces it hasn't made
+/// before. Fins in a row are the same but for their place, and stay so when their spacing changes.
+struct SupportBuilder {
+    /// A piece where it belongs.
+    struct Solid: Sendable {
+        var shape: Shape
+        var mesh: Mesh
+        var volume: Double
+    }
+
+    /// A piece as it is built: at the origin, along the X axis, whatever its place in the design.
+    private struct Block: Sendable {
+        var shape: Shape
+        var mesh: Mesh
+        var volume: Double
+        var lastUse: Int
+    }
+
+    private var made: [PieceShape: Block] = [:]
+    private var uses = 0
+
+    /// How many plans a piece is kept for without being in one: enough to try some values and go back.
+    private static let kept = 6
+
+    /// A solid per piece, in the plan's order.
+    mutating func build(_ plan: SupportPlan) throws -> [Solid] {
+        let pieces = plan.pieces.map { PieceShape.of($0, in: plan) }
+        uses += 1
+        var new: Set<PieceShape> = []
+        let missing = pieces.map(\.0).filter { made[$0] == nil && new.insert($0).inserted }
+        // Concurrently: every piece has its own shapes.
+        var results = [Result<Block, Error>?](repeating: nil, count: missing.count)
         results.withUnsafeMutableBufferPointer { buffer in
-            let out = Slots(buffer)
-            DispatchQueue.concurrentPerform(iterations: plan.pieces.count) { i in
-                out.buffer[i] = Result { try solid(plan.pieces[i], of: plan) }
+            let out = Slots(buffer), use = uses
+            DispatchQueue.concurrentPerform(iterations: missing.count) { i in
+                out.buffer[i] = Result {
+                    let shape = try missing[i].solid()
+                    // All its faces are flat, so any tolerance gives the same mesh.
+                    return Block(shape: shape, mesh: try shape.tessellate(parallel: false), volume: shape.volume, lastUse: use)
+                }
             }
         }
-        return try Shape.compound(results.map { try $0!.get() })
+        for (shape, result) in zip(missing, results) { made[shape] = try result!.get() }
+        for (shape, _) in pieces { made[shape]?.lastUse = uses }
+        made = made.filter { $0.value.lastUse > uses - Self.kept }
+        return try pieces.map { shape, place in
+            guard let block = made[shape] else { throw KernelError("A fin got lost") }
+            return Solid(shape: try block.shape.placed(place.transform), mesh: block.mesh.placed(place), volume: block.volume)
+        }
     }
 
-    /// Lets `concurrentPerform` write each fin to a place of its own.
+    /// Lets `concurrentPerform` write each piece to a place of its own.
     private struct Slots: @unchecked Sendable {
-        let buffer: UnsafeMutableBufferPointer<Result<Shape, Error>?>
-        init(_ buffer: UnsafeMutableBufferPointer<Result<Shape, Error>?>) { self.buffer = buffer }
-    }
-
-    private static func solid(_ piece: SupportPlan.Piece, of plan: SupportPlan) throws -> Shape {
-        let ties = try piece.ties.map { try plate($0.line, $0.outline, thickness: plan.fins[piece.fins[0]].thickness) }
-        let parts = try piece.fins.flatMap { try walls(plan.fins[$0], withTeeth: true) } + ties
-        return parts.count == 1 ? parts[0] : try parts[0].boolean(.fuse, Array(parts.dropFirst()))
+        let buffer: UnsafeMutableBufferPointer<Result<Block, Error>?>
+        init(_ buffer: UnsafeMutableBufferPointer<Result<Block, Error>?>) { self.buffer = buffer }
     }
 
     /// One fin with its ribs and feet, as drawn or without anything that touches the part.
     static func solid(_ fin: SupportPlan.Fin, withTeeth: Bool = true) throws -> Shape {
-        let parts = try walls(fin, withTeeth: withTeeth)
-        return parts.count == 1 ? parts[0] : try parts[0].boolean(.fuse, Array(parts.dropFirst()))
+        try PieceShape(fin, withTeeth: withTeeth).solid()
+    }
+}
+
+/// Where a piece stands: turned about the vertical and moved over the bed.
+struct Placement: Hashable, Sendable {
+    var origin = SIMD2<Double>.zero
+    /// Unit direction its X axis ends up in.
+    var along = SIMD2<Double>(1, 0)
+
+    var transform: Transform {
+        Transform(matrix: [along.x, -along.y, 0, origin.x, along.y, along.x, 0, origin.y, 0, 0, 1, 0])
+    }
+}
+
+/// What a piece looks like apart from its place: its walls and feet. Two alike are equal, though the
+/// arithmetic of their places left them a hair apart.
+private struct PieceShape: Hashable, Sendable {
+    /// An upright wall, or a foot: a flat outline and its sweep.
+    private struct Prism: Sendable {
+        var corners: [SIMD3<Double>]
+        var sweep: SIMD3<Double>
     }
 
-    private static func walls(_ fin: SupportPlan.Fin, withTeeth: Bool) throws -> [Shape] {
-        let main = try plate(fin.line, withTeeth ? fin.outline : fin.body, thickness: fin.thickness)
-        let ribs = try fin.ribs.map { try plate($0.line, withTeeth ? $0.outline : $0.body, thickness: fin.thickness) }
-        let feet = try fin.feet.filter { withTeeth || !$0.isToe }.map { foot in
-            let side = fin.line.across * foot.halfWidth, a = fin.line.point(foot.from), b = fin.line.point(foot.to)
-            return try Shape.prism([a - side, b - side, b + side, a + side].map { Vec3($0.x, $0.y, foot.bottom) }, sweep: Vec3(0, 0, foot.height))
+    /// What is joined first: per fin its walls and feet, and all ties that go into the fins.
+    private var clusters: [[Prism]] = []
+    /// Ties that only touch them.
+    private var bridges: [Prism] = []
+    /// The same to a millionth of a millimetre. Only for comparing: built like this, walls that meet
+    /// would lie askew by as much, and that is enough to fail joining them.
+    private var key: [SIMD3<Int64>] = []
+
+    static func == (a: PieceShape, b: PieceShape) -> Bool { a.key == b.key }
+    func hash(into hasher: inout Hasher) { hasher.combine(key) }
+
+    /// A piece of a plan seen from its first fin, and where that is.
+    static func of(_ piece: SupportPlan.Piece, in plan: SupportPlan) -> (PieceShape, Placement) {
+        let first = plan.fins[piece.fins[0]]
+        let place = Placement(origin: first.line.point(first.from), along: first.line.along)
+        var shape = PieceShape()
+        // Rays of a star cross, and so do ties that go into fins: those are one cluster.
+        let isApart = !piece.ties.isEmpty && piece.ties.allSatisfy(\.isTouching) && Set(piece.fins.map { plan.fins[$0].line.along }).count == 1
+        for i in piece.fins {
+            if isApart || shape.clusters.isEmpty { shape.clusters.append([]) }
+            shape.add(plan.fins[i], withTeeth: true, from: place)
         }
-        return [main] + ribs + feet
+        for tie in piece.ties {
+            let prism = shape.wall(tie.line, tie.outline, thickness: first.thickness, from: place)
+            if isApart { shape.bridges.append(prism) } else { shape.clusters[0].append(prism) }
+        }
+        return (shape, place)
+    }
+
+    private init() {}
+
+    init(_ fin: SupportPlan.Fin, withTeeth: Bool) {
+        clusters = [[]]
+        add(fin, withTeeth: withTeeth, from: Placement())
+    }
+
+    /// Adds a fin to the last cluster.
+    private mutating func add(_ fin: SupportPlan.Fin, withTeeth: Bool, from place: Placement) {
+        var all = [wall(fin.line, withTeeth ? fin.outline : fin.body, thickness: fin.thickness, from: place)]
+        for rib in fin.ribs { all.append(wall(rib.line, withTeeth ? rib.outline : rib.body, thickness: fin.thickness, from: place)) }
+        for foot in fin.feet where withTeeth || !foot.isToe {
+            let start = fin.line.point(foot.from), end = fin.line.point(foot.to)
+            all.append(prism(foot.outline.map { Self.local(start + fin.line.across * $0.x, $0.y, place) }, sweep: Self.local(end, 0, place) - Self.local(start, 0, place)))
+        }
+        clusters[clusters.count - 1] += all
     }
 
     /// An upright wall along a line, `outline` seen from its side.
-    private static func plate(_ line: FinLine, _ outline: [SIMD2<Double>], thickness: Double) throws -> Shape {
+    private mutating func wall(_ line: FinLine, _ outline: [SIMD2<Double>], thickness: Double, from place: Placement) -> Prism {
         let half = line.across * (thickness / 2)
-        return try Shape.prism(outline.map { p in
-            let q = line.point(p.x) - half
-            return Vec3(q.x, q.y, p.y)
-        }, sweep: Vec3(half.x * 2, half.y * 2, 0))
+        let a = Self.local(line.point(0) - half, 0, place), b = Self.local(line.point(0) + half, 0, place)
+        return prism(outline.map { Self.local(line.point($0.x) - half, $0.y, place) }, sweep: b - a)
+    }
+
+    private mutating func prism(_ corners: [SIMD3<Double>], sweep: SIMD3<Double>) -> Prism {
+        key += (corners + [sweep, SIMD3(repeating: Double(corners.count))]).map { SIMD3<Int64>($0 * 1e6, rounding: .toNearestOrEven) }
+        return Prism(corners: corners, sweep: sweep)
+    }
+
+    private static func local(_ p: SIMD2<Double>, _ z: Double, _ place: Placement) -> SIMD3<Double> {
+        let d = p - place.origin
+        return SIMD3(simd_dot(d, place.along), d.y * place.along.x - d.x * place.along.y, z)
+    }
+
+    func solid() throws -> Shape {
+        func made(_ p: Prism) throws -> Shape { try Shape.prism(p.corners.map(Vec3.init), sweep: Vec3(p.sweep)) }
+        let parts = try clusters.map { try Shape.joiningPrisms($0.map(made)) }
+        return try Shape.joiningPrisms(parts + bridges.map(made), touching: true)
+    }
+}
+
+extension Mesh {
+    /// Meshes of separate solids as the one of their compound: faces, edges and corners count on.
+    init(joining meshes: [Mesh]) {
+        self = .empty
+        for m in meshes {
+            let corner = UInt32(positions.count), face = triangleFaces.last.map { $0 + 1 } ?? 0
+            positions += m.positions
+            normals += m.normals
+            indices += m.indices.map { $0 + corner }
+            triangleFaces += m.triangleFaces.map { $0 + face }
+            edges += m.edges
+            brepVertices += m.brepVertices
+        }
+    }
+
+    fileprivate func placed(_ place: Placement) -> Mesh {
+        let a = place.along, o = place.origin
+        func turn(_ v: SIMD3<Float>) -> SIMD3<Float> {
+            SIMD3(Float(a.x) * v.x - Float(a.y) * v.y, Float(a.y) * v.x + Float(a.x) * v.y, v.z)
+        }
+        func move(_ v: SIMD3<Float>) -> SIMD3<Float> {
+            let x = Double(v.x), y = Double(v.y)
+            return SIMD3(Float(a.x * x - a.y * y + o.x), Float(a.y * x + a.x * y + o.y), v.z)
+        }
+        return Mesh(positions: positions.map(move), normals: normals.map(turn), indices: indices, triangleFaces: triangleFaces,
+                    edges: edges.map { $0.map(move) }, brepVertices: brepVertices.map(move))
     }
 }

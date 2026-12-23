@@ -5,7 +5,7 @@ import Foundation
 // `fillet-bench`: recompute benchmark for one design (default: Benchmarks/frog-wizard.fillet).
 //
 //     swift run -c release fillet-bench [design.fillet] [--runs N] [--query-runs M] [--top K]
-//                                       [--no-cascade] [--booleans] [--all-bodies]
+//                                       [--no-cascade] [--booleans] [--all-bodies] [--supports]
 //
 // Measures cold evaluation (per step), a warm no-op re-evaluate, an early-edit cascade,
 // display tessellation, and the face/edge queries agent tools make; then prints a geometry
@@ -35,6 +35,8 @@ if args.contains("-h") || args.contains("--help") {
           --no-cascade    skip the early-edit cascade
           --booleans      also time the booleans of the 5 slowest combine steps on their own
           --all-bodies    digest the report values of the bodies before every step, not only the final ones
+          --supports      only time the design's Supports step (added when it has none): from scratch, and
+                          a change to its spacing and its tooth width
         """)
     exit(0)
 }
@@ -44,6 +46,7 @@ let top = option("--top", default: 15)
 let skipCascade = flag("--no-cascade")
 let booleanDetail = flag("--booleans")
 let allBodies = flag("--all-bodies")
+let supportsOnly = flag("--supports")
 setvbuf(stdout, nil, _IOLBF, 0)
 func progress(_ message: String) { FileHandle.standardError.write("… \(message)\n".data(using: .utf8)!) }
 let defaultFixture = URL(fileURLWithPath: #filePath)
@@ -104,6 +107,11 @@ func fnv1a(_ s: String) -> String {
 
 /// Integration precision of the fingerprint's volume and area (see docs/performance.md, Round 2).
 let fingerprintPrecision = 1e-9
+
+if supportsOnly {
+    await timeSupports(document, runs: runs)
+    exit(0)
+}
 
 let active = document.activeFeatures
 let featureByID = Dictionary(uniqueKeysWithValues: active.map { ($0.id, $0) })

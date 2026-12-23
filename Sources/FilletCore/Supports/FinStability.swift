@@ -4,9 +4,10 @@ import simd
 /// Whether what stands on the bed stays put until its top is printed, and what makes it.
 ///
 /// The nozzle pushes sideways with a few tenths of a newton. Seen from above a fin is a thin strip,
-/// so it bends about its own length: k = 3·E·I / H³ is how hard its top pushes back. Fins too weak
-/// alone are tied to their neighbours, in groups small enough to break off by hand; one without
-/// neighbours gets a wall across it. What still can't stand is left out.
+/// so it bends about its own length: k = 3·E·I / H³ is how hard its top pushes back. It also tips over
+/// the edge of its foot (see `hold`). Fins too weak alone are tied to their neighbours, in groups small
+/// enough to break off by hand; one without neighbours gets a wall across it. What still can't stand
+/// is left out.
 extension SupportPlanner {
     /// Stiffness of PLA, N/mm².
     static let modulus = 3000.0
@@ -16,9 +17,12 @@ extension SupportPlanner {
     static let freeTop = 9.0
     /// Height from one tie to the next.
     static let storey = 15.0
-    static let tieHeight = 3.0
-    /// More fins in one piece than this are hard to break off.
-    static let largestGroup = 5
+    /// Height of a tie's arch, which someone has to break: pulling two fins apart at the foot bends it
+    /// until it snaps, at some 8 N. 3 mm takes twice that.
+    static let tieHeight = 2.0
+    /// More fins in one piece than this, or teeth, are hard to break off as a block.
+    static let largestGroup = 3
+    static let mostTeeth = 12
 
     /// Fins that come off in one piece.
     struct Group: Sendable {
@@ -37,39 +41,43 @@ extension SupportPlanner {
                 groups.append(Group(fins: [k]))
             }
         }
-        var steady = groups.filter { stiffness($0) >= Self.leastStiffness }
-        var weak = groups.filter { stiffness($0) < Self.leastStiffness }
-        weak = weak.flatMap { g in g.fins.count == 1 ? [g] : g.fins.map { Group(fins: [$0]) } }
+        for g in groups where g.fins.count > 1 { addPad(g) }
+        var steady: [Group] = [], weak: [Group] = []
+        for g in groups { if stands(g) { steady.append(g) } else { weak.append(g) } }
 
         // Weak neighbours in a row, or round a ring, lean on each other.
-        for chain in chains(weak.map { $0.fins[0] }) {
-            let count = chain.ends.count, pieces = (count + Self.largestGroup - 1) / Self.largestGroup
+        for chain in chains(weak.filter { $0.fins.count == 1 }.map { $0.fins[0] }) {
+            let count = chain.ends.count, teeth = chain.ends.reduce(0) { max($0, drafts[$1].teeth.count) }
+            let size = min(max(Self.mostTeeth / max(teeth, 1), 2), Self.largestGroup)
+            // One left over joins the last pair.
+            let pieces = size == 2 ? max(1, count / 2) : (count + size - 1) / size
             for p in 0..<pieces {
                 let range = p * count / pieces..<(p + 1) * count / pieces
-                let ties = range.dropLast().map { chain.ties[$0] }
-                let group = Group(fins: Array(chain.ends[range]), ties: ties)
-                if stiffness(group) >= Self.leastStiffness {
-                    steady.append(group)
-                } else {
-                    lean(group, on: &steady)
-                }
+                let group = Group(fins: Array(chain.ends[range]), ties: range.dropLast().map { chain.ties[$0] })
+                if stands(group) { steady.append(group) } else { lean(group, on: &steady) }
             }
         }
+        for g in weak where g.fins.count > 1 { lean(g, on: &steady) }
         return steady
     }
 
     /// Makes a group that is still too weak stand: by a wall across it, or else on a neighbour. Or drops it.
     private mutating func lean(_ group: Group, on steady: inout [Group]) {
+        let ribs = group.fins.map { drafts[$0].ribs }
         for k in group.fins {
             brace(k)
-            if stiffness(group) >= Self.leastStiffness { steady.append(group); return }
+            if stands(group) { steady.append(group); return }
         }
+        for (k, ribs) in zip(group.fins, ribs) { drafts[k].ribs = ribs }
+        // Tied fins don't bend over their own toes, so those can be as wide as there is room for.
+        for k in group.fins { widenToes(k) }
+        if stands(group) { steady.append(group); return }
         for k in group.fins {
-            for g in steady.indices where steady[g].fins.count + group.fins.count <= Self.largestGroup + 2 {
+            for g in steady.indices where sticks(steady[g]) + sticks(group) <= Self.largestGroup + 2 {
                 for other in steady[g].fins {
                     guard let tie = tie(k, other) else { continue }
                     let joined = Group(fins: steady[g].fins + group.fins, ties: steady[g].ties + group.ties + [tie])
-                    guard stiffness(joined) >= Self.leastStiffness else { continue }
+                    guard stands(joined) else { continue }
                     steady[g] = joined
                     return
                 }
@@ -78,40 +86,46 @@ extension SupportPlanner {
         for k in group.fins { drafts[k].isDropped = true }
     }
 
-    // MARK: Stiffness
+    /// How many things that stand apart a group has: a star is one, however many rays it has.
+    private func sticks(_ group: Group) -> Int { Set(group.fins.map { drafts[$0].star.map { -1 - $0 } ?? $0 }).count }
 
-    /// What a fin on toes can take at its top before they snap, N: narrow ones make a hinge.
-    static let leastStrength = 0.8
-    /// Strength of a contact one layer high, N/mm².
-    static let contactStrength = 25.0
-
-    /// How near a single fin is to being held firmly by its toes, up to 1. Tied fins hold each other.
-    private func footing(_ group: Group) -> Double {
-        guard group.fins.count == 1 else { return 1 }
-        let d = drafts[group.fins[0]]
-        let onBed = d.pieces.filter { max($0.low.x, $0.low.y) <= map.bed }.reduce(0) { $0 + $1.to - $1.from }
-        guard onBed < 1 else { return 1 }
-        let section = d.toes.reduce(0) { $0 + settings.toothWidth * $1.width * $1.width / 6 }
-        return min(1, section * Self.contactStrength / ((d.top - d.bottom) * Self.leastStrength))
+    /// Whether a group is stiff enough and holds on to what it stands on. Gives it a wider foot when
+    /// that is all it lacks.
+    private mutating func stands(_ group: Group) -> Bool {
+        guard stiffness(group) >= Self.leastStiffness else { return false }
+        // Someone who sets the feet's width gets that.
+        if settings.foot != nil && group.fins.contains(where: { drafts[$0].bottom <= map.bed }) { return true }
+        if hold(group) >= 1 { return true }
+        func isHeld() -> Bool { hold(group, feet: Dictionary(uniqueKeysWithValues: group.fins.map { ($0, feet($0)) })) >= 1 }
+        if isHeld() { return true }
+        guard group.ties.isEmpty else { return false }
+        addPad(group)
+        return isHeld()
     }
 
-    /// N/mm at the top of a group: how it bends as a whole, how its fins bend between the ties, and
-    /// how the free end of the weakest one does.
+    // MARK: Stiffness
+
+    /// N/mm at the top of a group: how it bends as a whole, how its fins and ties bend between each
+    /// other, and how the free end of the weakest one does.
     func stiffness(_ group: Group) -> Double {
         let height = group.fins.map { drafts[$0].top - drafts[$0].bottom }.max() ?? 0
         guard height > 0 else { return .infinity }
-        let whole = Self.leastInertia(group.fins.flatMap { plates($0) })
+        let moments = Self.inertia(group.fins.flatMap { plates($0) }).moments
+        let spread = (((moments.x - moments.z) / 2) * ((moments.x - moments.z) / 2) + moments.y * moments.y).squareRoot()
+        let whole = (moments.x + moments.z) / 2 - spread, t = settings.thickness
         var give = height * height * height / (3 * Self.modulus * max(whole, 1e-9))
-        let alone = group.fins.map { standing(drafts[$0]).length * settings.thickness * settings.thickness * settings.thickness / 12 }
+        let alone = group.fins.map { standing(drafts[$0]).length * t * t * t / 12 }
         if !group.ties.isEmpty {
-            let storey = group.ties.map(\.widestStorey).max() ?? 0
-            give += height * storey * storey / (12 * Self.modulus * max(alone.reduce(0, +), 1e-9))
+            // Like a ladder: its uprights bend from rung to rung, and so do the rungs, along their slope.
+            let storey = group.ties.map(\.widestStorey).max() ?? 0, rung = Self.tieHeight / 2.0.squareRoot()
+            let rungs = group.ties.reduce(0) { $0 + t * rung * rung * rung / 12 / ($1.length * 2.0.squareRoot()) }
+            give += height * storey / (12 * Self.modulus) * (storey / max(alone.reduce(0, +), 1e-9) + 1 / rungs)
         }
         if !group.ties.isEmpty || group.fins.contains(where: { !braces($0).isEmpty }) {
             let free = Self.freeTop
             give += free * free * free / (3 * Self.modulus * max(alone.min() ?? 0, 1e-9))
         }
-        return footing(group) / give
+        return 1 / give
     }
 
     /// The part of a fin that goes down far enough to carry it.
@@ -128,29 +142,11 @@ extension SupportPlanner {
         return d.ribs.filter { $0.top - $0.bottom > (d.top - d.bottom) * 0.6 }
     }
 
-    /// A wall seen from above.
-    private typealias Plate = (middle: SIMD2<Double>, along: SIMD2<Double>, length: Double, thickness: Double)
-
     private func plates(_ k: Int) -> [Plate] {
         let d = drafts[k], main = standing(d)
         return [(d.line.point(main.middle), d.line.along, main.length, settings.thickness)] + braces(k).map { rib in
             (rib.line.point((rib.from + rib.to) / 2), rib.line.along, rib.to - rib.from, settings.thickness)
         }
-    }
-
-    /// Second moment of area of some walls together, about the axis they bend about the easiest.
-    private static func leastInertia(_ plates: [Plate]) -> Double {
-        let area = plates.reduce(0) { $0 + $1.length * $1.thickness }
-        let middle = plates.reduce(SIMD2<Double>.zero) { $0 + $1.middle * ($1.length * $1.thickness) } / max(area, 1e-9)
-        var m = SIMD3<Double>.zero
-        func add(_ v: SIMD2<Double>, _ weight: Double) { m += SIMD3(v.x * v.x, v.x * v.y, v.y * v.y) * weight }
-        for p in plates {
-            add(p.middle - middle, p.length * p.thickness)
-            add(p.along, p.thickness * p.length * p.length * p.length / 12)
-            add(SIMD2(-p.along.y, p.along.x), p.length * p.thickness * p.thickness * p.thickness / 12)
-        }
-        let spread = (((m.x - m.z) / 2) * ((m.x - m.z) / 2) + m.y * m.y).squareRoot()
-        return max((m.x + m.z) / 2 - spread, 0)
     }
 
     // MARK: Ties
@@ -258,8 +254,10 @@ extension SupportPlanner {
         let d = drafts[k], out = d.line.across * side, root = d.line.point(s)
         guard let bottom = d.value(s, \.low, max) else { return }
         let top = d.top - Self.freeTop
+        // Most places are too cramped, which a look tells.
+        guard map.columns.isFree(at: root + out * 1.2, from: bottom + 1, to: bottom + (top - bottom) * 0.8) else { return }
         let line = FinLine(along: out, offset: simd_dot(root, SIMD2(-out.y, out.x))), start = simd_dot(root, out)
-        let section = FinSection(line: line, from: start, to: start + halfWidth, region: d.region, map: map, settings: settings,
+        let section = sections.section(line, from: start, to: start + halfWidth, region: d.region, map: map, settings: settings,
                                  blocks: drafts.indices.filter { $0 != k }.flatMap { blocks(drafts[$0], line) })
         var last = FinPiece(from: start, to: start, low: SIMD2(repeating: bottom), high: SIMD2(repeating: top), floor: SIMD2(repeating: bottom),
                             roof: SIMD2(repeating: top), isWanted: false)
@@ -274,6 +272,9 @@ extension SupportPlanner {
             last = next
         }
         guard let end = pieces.last?.to, end - start > 1.2 else { return }
+        // Clear of the blocks under others, which were there first.
+        let isClear = pads.allSatisfy { $0.key == k || crosses($0.key, k) || $0.value.distance(to: root, line.point(end)) >= Self.footGap + settings.thickness / 2 }
+        guard bottom > map.bed + Self.footHeight || isClear else { return }
         drafts[k].ribs.append(FinDraft(region: d.region, line: line, pieces: pieces, teeth: [], toes: []))
     }
 }

@@ -171,7 +171,7 @@ public actor ModelEvaluator {
         model.stepWarnings = state.stepWarnings
         model.checkedBodies = state.checkedBodies
         for (step, report) in state.supports {
-            if let warning = Self.changedAfter(step, report, model, document) { model.stepWarnings[step, default: []].append(warning) }
+            if let warning = Self.fitWarning(step, report, model, document) { model.stepWarnings[step, default: []].append(warning) }
         }
         let meshStart = recordsTimings ? ContinuousClock.now : nil
         // A fillet or chamfer being edited picks on the bodies before it, and its picked edges are
@@ -599,16 +599,25 @@ public actor ModelEvaluator {
         state.stepWarnings[feature.id] = made.warnings
         state.checkedBodies[feature.id] = state.bodies.filter { !$0.isSupport }
         guard let shape = made.shape else { return }
+        if makesDisplayMeshes { meshCache[ObjectIdentifier(shape)] = (shape, made.mesh) }
         addBody(shape, ref: BodyRef(feature.id), feature, &state, name: "Supports", isSupport: true)
     }
 
-    /// A warning when a later step changed a body that the fins of `step` hold: they fit what it was.
-    private static func changedAfter(_ step: UUID, _ report: SupportsReport, _ model: EvaluatedModel, _ document: Document) -> String? {
+    /// What the finished model says about the fins of `step`: whether they still fit the part, which a
+    /// later step may have changed, and whether a texture on it reaches them.
+    private static func fitWarning(_ step: UUID, _ report: SupportsReport, _ model: EvaluatedModel, _ document: Document) -> String? {
         guard model.body(BodyRef(step)) != nil else { return nil }
         for region in report.regions {
-            guard case .carried = region.outcome, !model.isCurrent(region.body, for: step) else { continue }
-            let name = model.body(region.body).flatMap { document.feature($0.lastFeature)?.name }
-            return "\(name.map { "“\($0)”" } ?? "A later step") changes the part after these fins, which fit its old shape: move this step behind it"
+            guard case .carried = region.outcome else { continue }
+            let body = model.body(region.body)
+            guard let body, model.isCurrent(region.body, for: step) else {
+                let name = body.flatMap { document.feature($0.lastFeature)?.name }
+                return "\(name.map { "“\($0)”" } ?? "A later step") changed the part after these fins were made. Move them after it to refit."
+            }
+            // Its relief is added to the mesh, wherever the texture is in the timeline.
+            if body.textures.contains(where: { !Set(TextureEngine.faces(of: $0, on: body.shape)).isDisjoint(with: region.faces) }) {
+                return "A face these fins hold up has a texture, which may reach the fins: leave that face out of it"
+            }
         }
         return nil
     }

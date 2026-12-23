@@ -50,6 +50,7 @@ struct Supported {
         #expect(fins.solidCount == plan.pieces.count, "\(fins.solidCount) solids for \(plan.pieces.count) pieces", sourceLocation: sourceLocation)
         #expect(plan.pieces.flatMap(\.fins).sorted() == Array(plan.fins.indices), sourceLocation: sourceLocation)
         for piece in plan.pieces { #expect(piece.stiffness >= 0.15, "\(piece.fins) sway: \(piece.stiffness) N/mm", sourceLocation: sourceLocation) }
+        for piece in plan.pieces where settings.foot == nil { #expect(piece.hold >= 1, "\(piece.fins) tip over at \(piece.hold) of the knock they have to take", sourceLocation: sourceLocation) }
         let mesh = try fins.tessellate(linearDeflection: 0.01, angularDeflection: 0.1)
         let check = MeshCheck.check(mesh)
         #expect(check.passes, "\(check)", sourceLocation: sourceLocation)
@@ -95,16 +96,16 @@ extension SupportPlan {
     /// Pairs of fins whose plates or feet run into each other, as far as their outlines from above and heights tell.
     var collisions: [String] {
         typealias Slab = (fin: Int, corners: [SIMD2<Double>], low: Double, high: Double)
-        func slab(_ i: Int, _ l: FinLine, _ from: Double, _ to: Double, _ half: Double, _ low: Double, _ high: Double) -> Slab {
-            return (i, [l.point(from) - l.across * half, l.point(to) - l.across * half, l.point(to) + l.across * half, l.point(from) + l.across * half], low, high)
+        func slab(_ i: Int, _ l: FinLine, _ from: Double, _ to: Double, _ right: Double, _ left: Double, _ low: Double, _ high: Double) -> Slab {
+            return (i, [l.point(from) + l.across * right, l.point(to) + l.across * right, l.point(to) + l.across * left, l.point(from) + l.across * left], low, high)
         }
         let slabs = fins.indices.flatMap { i -> [Slab] in
             let f = fins[i]
-            return [slab(i, f.line, f.from, f.to, f.thickness / 2, f.bottom, f.top)]
-                + f.feet.map { slab(i, f.line, $0.from, $0.to, $0.halfWidth, f.bottom, f.bottom + $0.height) }
+            return [slab(i, f.line, f.from, f.to, -f.thickness / 2, f.thickness / 2, f.bottom, f.top)]
+                + f.feet.map { slab(i, f.line, $0.from, $0.to, $0.outline.map(\.x).min()!, $0.outline.map(\.x).max()!, $0.bottom, $0.top) }
                 + f.ribs.map { r in
                     let s = r.outline.map(\.x), z = r.outline.map(\.y)
-                    return slab(i, r.line, s.min()!, s.max()!, f.thickness / 2, z.min()!, z.max()!)
+                    return slab(i, r.line, s.min()!, s.max()!, -f.thickness / 2, f.thickness / 2, z.min()!, z.max()!)
                 }
         }
         func apart(_ a: Slab, _ b: Slab) -> Bool {
@@ -184,7 +185,7 @@ struct SupportPlannerTests {
     @Test func aLongShelfGetsFinsSquareToTheWall() throws {
         let s = try Supported(shelf(width: 60, depth: 19))
         #expect(s.directions == [90])
-        #expect(s.report.fins == 9 && s.report.pieces == 9)
+        #expect(s.report.fins == 9 && s.report.pieces.count == 9)
         #expect(s.report.regions.count == 1 && abs(s.report.regions[0].area - 60 * 19) < 0.5 && s.report.regions[0].lowest == 30)
         let middle = s.report.regions[0].center
         #expect(middle.distance(to: Vec3(0, -9.5, 30)) < 0.1)
@@ -235,6 +236,34 @@ struct SupportPlannerTests {
         #expect(small.fins == nil && small.outcomes.allSatisfy { if case .leftOut(let r) = $0 { r.printsWithout } else { false } })
         let big = try Supported(plate.cut(by: Shape.cylinder(base: axis(30), radius: 20, height: 12)))
         #expect(big.report.fins > 0)
+    }
+
+    /// Nobody gets fins out of a closed box, a pocket with a mouth smaller than they are, or a jar with a narrow neck.
+    @Test func leavesHollowsWithoutAWayOutAlone() throws {
+        let box = try block(-22, -22, 0, 22, 22, 40), room = try block(-18, -18, 4, 18, 18, 34)
+        #expect(try Supported(box.cut(by: room)).outcomes == [.leftOut(.enclosed)])
+        let pocket = try box.cut(by: room).cut(by: block(-3.5, -30, 4, 3.5, 0, 12))
+        let s = try Supported(pocket)
+        #expect(s.fins == nil && s.outcomes.contains(.leftOut(.enclosed)))
+        #expect(s.warnings.contains { $0.contains("hollow") })
+        func jar(neck: Double) throws -> Shape {
+            try Shape.cylinder(base: .xy, radius: 24, height: 44)
+                .cut(by: Shape.cylinder(base: Plane(origin: Vec3(0, 0, 4), normal: .unitZ, xDir: .unitX), radius: 20, height: 30))
+                .cut(by: Shape.cylinder(base: Plane(origin: Vec3(0, 0, 30), normal: .unitZ, xDir: .unitX), radius: neck, height: 20))
+        }
+        #expect(try Supported(jar(neck: 2)).outcomes == [.leftOut(.enclosed)])
+    }
+
+    /// They do come out of an open side, from under a lid over the bed, and through a wide neck.
+    @Test func fillsHollowsWithAWayOut() throws {
+        let box = try block(-22, -22, 0, 22, 22, 40)
+        let open = try Supported(box.cut(by: block(-18, -30, 4, 18, 18, 34)))
+        #expect(open.report.unsupported.isEmpty && open.report.fins > 3)
+        let lid = try Supported(box.cut(by: block(-18, -18, -1, 18, 18, 34)))
+        #expect(lid.report.unsupported.isEmpty && lid.report.fins > 3)
+        // Under the rim of a tray that is open beside it: away from the wall, and up.
+        let tray = try Supported(block(-40, -40, 0, 40, 40, 24).cut(by: block(-36, -36, 4, 36, 36, 20)).cut(by: block(-36, -36, 15, 26, 36, 30)))
+        #expect(tray.report.unsupported.isEmpty && tray.report.fins > 3, "\(tray.outcomes) \(tray.report.fins)")
     }
 
     @Test func leavesOutWhatIsTooLow() throws {
@@ -289,12 +318,31 @@ struct SupportPlannerTests {
         try s.verify(slope: 80, tolerance: 0.02)
     }
 
+    /// Nearer than 0.8 mm a squashed first layer joins a foot with the wall or the next foot.
+    @Test func feetKeepClear() throws {
+        let s = try Supported(shelf(width: 60, depth: 19))
+        let feet = s.plan.fins.flatMap { fin in fin.feet.map { (fin: fin, foot: $0) } }
+        #expect(feet.count == 9 && feet.allSatisfy { max($0.fin.line.point($0.foot.from).y, $0.fin.line.point($0.foot.to).y) <= -0.8 + 1e-6 })
+        for (a, b) in zip(feet, feet.dropFirst()) { #expect(abs(a.fin.line.offset - b.fin.line.offset) - (a.foot.width + b.foot.width) / 2 >= 0.8 - 1e-6) }
+    }
+
+    /// Crossed fins under a small round thing high up are a stick: it gets a foot to stand on.
+    @Test func aStickGetsAWideFoot() throws {
+        let part = try block(-20, 20, 0, 20, 26, 76).fused(with: block(-3, 0, 66, 3, 21, 72)).fused(with: Shape.sphere(center: Vec3(0, -4, 66), radius: 6))
+        let s = try Supported(part)
+        try s.verify(slope: 36, tolerance: 0.02)
+        let stick = try #require(s.plan.fins.first { $0.teeth.contains { simd_distance(SIMD2(p: $0.point), SIMD2(0, -4)) < 0.1 } })
+        #expect(stick.feet.contains { $0.width > 14 && $0.to - $0.from > 14 })
+    }
+
     @Test func aFinStandsOnThePartBelow() throws {
-        let part = try shelf(width: 40, depth: 30).fused(with: block(-20, -20, 0, 20, 1, 8))
+        let part = try shelf(width: 40, depth: 30, z: 36).fused(with: block(-20, -34, 0, 20, 1, 8))
         let s = try Supported(part)
         // On wide toes, not on a hinge, with arches from one to the next.
         let toes = s.plan.fins.flatMap(\.feet).filter(\.isToe)
-        #expect(toes.count == s.report.footTeeth && toes.allSatisfy { $0.halfWidth > 1 && abs($0.bottom - 8) < 1e-6 })
+        #expect(toes.count == s.report.footTeeth && toes.allSatisfy { $0.width > 1 && abs($0.bottom - 8) < 1e-6 })
+        // Narrowest where they touch, so that's where they break.
+        #expect(toes.allSatisfy { $0.outline[1].x < $0.outline[3].x && $0.outline[4].y - $0.bottom > 3 })
         #expect(s.report.footTeeth > 0)
         #expect(s.plan.fins.contains { $0.bottom < 8.2 + 1e-6 && $0.footTeeth.contains { abs($0.point.z - 8) < 1e-6 } })
         try s.verify()
@@ -307,6 +355,14 @@ struct SupportPlannerTests {
         #expect(abs(s.report.regions.reduce(0) { $0 + $1.area } - 60 * 24) < 10)
         #expect(s.directions == [90])
         #expect(s.plan.fins.allSatisfy { abs($0.from + 24) < 1e-3 && abs($0.to + 0.4) < 1e-3 })
+        try s.verify()
+    }
+
+    /// As wide as it is deep: the triangles' shared edge runs over the middles of the map's cells.
+    @Test func aSquareShelfCountsWholeAndIsHeld() throws {
+        let s = try Supported(block(-26, -20, 0, -14, 20, 30).fused(with: block(-26, -20, 24, 26, 20, 30)))
+        #expect(s.report.regions.count == 1 && abs(s.report.regions[0].area - 1600) < 0.5)
+        #expect(s.warnings.isEmpty)
         try s.verify()
     }
 
@@ -344,9 +400,9 @@ struct SupportPlannerTests {
     @Test func tallFinsHoldEachOther() throws {
         let part = try block(-20, -18, 0, 20, 18, 4).fused(with: block(-15, -10, 0, -1, 10, 116)).fused(with: block(-15, -10, 110, 65, 10, 116))
         let s = try Supported(part)
-        #expect(s.report.fins == 9 && s.report.pieces == 2)
+        #expect(s.report.fins == 9 && s.report.pieces.count == 4, "\(s.plan.pieces.map { ($0.fins.count, $0.ties.count, $0.stiffness, $0.hold) })")
         for piece in s.plan.pieces {
-            #expect((3...5).contains(piece.fins.count) && piece.ties.count >= piece.fins.count - 1)
+            #expect(piece.fins.count <= 3 && (piece.fins.count == 1) == piece.ties.isEmpty)
             // The last stretch is free to flex.
             #expect(piece.ties.allSatisfy { $0.outline.map(\.y).max()! <= 110 - 9 })
         }
@@ -365,7 +421,7 @@ struct SupportPlannerTests {
     @Test func aLoneTallFinIsBraced() throws {
         let part = try block(-10, 0, 0, 10, 8, 90).fused(with: block(-3, -14, 80, 3, 1, 90))
         let s = try Supported(part, [.spacing: 12])
-        #expect(s.report.pieces == 1)
+        #expect(s.report.pieces.count == 1)
         try s.verify()
     }
 
@@ -384,7 +440,7 @@ struct SupportPlannerTests {
         #expect(try Supported(part, [.angle: 89]).report.fins == 9)
         // Never wider than leaves a side gap to the next.
         let wide = try Supported(part, [.foot: 12])
-        #expect(wide.plan.fins.flatMap(\.feet).allSatisfy { $0.halfWidth * 2 <= 7.4 - 0.8 + 1e-6 })
+        #expect(wide.plan.fins.flatMap(\.feet).allSatisfy { $0.width <= 7.4 - 0.8 + 1e-6 })
         try wide.verify()
     }
 }

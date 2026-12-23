@@ -106,6 +106,15 @@ FKShape *fk_extrude(const FKShape *profile, FKVec3 dir, double distance, double 
 /// it. The caller vouches that the outline is simple: nothing is checked, which makes it fast.
 FKShape *fk_prism(const FKVec3 *points, int32_t count, FKVec3 sweep);
 
+/// One solid from prisms (see fk_prism) that run into each other. Quick for the same reason: the
+/// result isn't tidied up or checked, so coplanar faces that meet stay apart. Much quicker again with
+/// `touching`: the caller vouches that no two of them overlap, they only share parts of faces.
+FKShape *fk_join_prisms(const FKShape *const *shapes, int32_t count, bool touching);
+
+/// The same shape in another place: turned and moved by `matrix` (see fk_transform), which mustn't
+/// scale or mirror. Shares its geometry with `shape`, so it costs nothing.
+FKShape *fk_place(const FKShape *shape, const double matrix[12]);
+
 /// Revolves `profile` around the axis by `angle` radians (2π = full).
 FKShape *fk_revolve(const FKShape *profile, FKVec3 axisOrigin, FKVec3 axisDir, double angle);
 

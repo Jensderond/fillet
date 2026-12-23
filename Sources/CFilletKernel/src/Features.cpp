@@ -390,6 +390,41 @@ extern "C" FKShape *fk_boolean_tools(const FKShape *a, const FKShape *const *too
   return booleanOf(a, tools, count, op);
 }
 
+extern "C" FKShape *fk_join_prisms(const FKShape *const *shapes, int32_t count, bool touching) {
+  return guarded("Join", (FKShape *)nullptr, [&] {
+    if (count < 1 || !shapes) fail("No prisms were given");
+    if (count == 1) return wrapFinished(shapeOf(shapes[0]));
+    ShapeList args, tools;
+    args.Append(shapeOf(shapes[0]));
+    for (int32_t i = 1; i < count; i++) tools.Append(shapeOf(shapes[i]));
+    BRepAlgoAPI_Fuse fuse;
+    fuse.SetArguments(args);
+    fuse.SetTools(tools);
+    fuse.SetNonDestructive(true);
+    // Called for many small pieces at once, each on a thread of its own.
+    fuse.SetRunParallel(false);
+    fuse.SetCheckInverted(false);
+    if (touching) fuse.SetGlue(BOPAlgo_GlueShift);
+    fuse.Build();
+    if (!fuse.IsDone() || fuse.HasErrors() || countOf(fuse.Shape(), TopAbs_SOLID) != 1)
+      fail("Join failed: the prisms could not be combined");
+    return wrapFinished(fuse.Shape());
+  });
+}
+
+extern "C" FKShape *fk_place(const FKShape *shape, const double matrix[12]) {
+  return guarded("Move", (FKShape *)nullptr, [&] {
+    const TopoDS_Shape &s = shapeOf(shape);
+    if (!matrix) fail("No transform matrix was given");
+    const double *m = matrix;
+    gp_Trsf t;
+    t.SetValues(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11]);
+    FKShape *r = wrap(s.Moved(TopLoc_Location(t)));
+    r->solidsOriented = shape->solidsOriented;
+    return r;
+  });
+}
+
 // MARK: - Fillet / chamfer / shell
 
 extern "C" FKShape *fk_fillet(const FKShape *shape, const int32_t *edgeIndices, int32_t count, double radius) {

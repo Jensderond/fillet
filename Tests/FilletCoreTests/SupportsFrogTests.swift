@@ -21,11 +21,11 @@ struct SupportsFrogTests {
             let settings = try step.settings(using: .empty)
             let made = try engine.fins(under: bodies, step, picked: nil, settings, times: times)
             print("FROG spacing \(spacing):", times.stages.map { "\($0.name) \(String(format: "%.2f", $0.seconds))" }.joined(separator: ", "))
-            print("FROG", made.report.fins, "fins in", made.report.pieces, "pieces,", made.report.teeth, "teeth,", made.report.footTeeth, "foot teeth, tallest", made.report.tallest)
+            print("FROG", made.report.fins, "fins in", made.report.pieces.count, "pieces,", made.report.teeth, "teeth,", made.report.footTeeth, "foot teeth, tallest", made.report.tallest)
             for w in made.warnings { print("FROG warning:", w) }
             let fins = try #require(made.shape)
             #expect(fins.isValid)
-            #expect(fins.solidCount == made.report.pieces, "\(fins.solidCount) solids for \(made.report.pieces) pieces")
+            #expect(fins.solidCount == made.report.pieces.count, "\(fins.solidCount) solids for \(made.report.pieces.count) pieces")
             #expect(try #require(made.report.stiffness) >= 0.15)
             guard spacing == 7 else { continue }
             for r in made.report.regions.prefix(16) { print("FROG", String(format: "%.1f mm² z %.1f", r.area, r.lowest), r.outcome, r.faces.count) }
@@ -98,11 +98,12 @@ func dumpSupportsPlan() async throws {
     for (o, r) in zip(plan.overhangs, map.regions) {
         print("FROG region area \(r.area) z \(r.lowest) tilt \(r.tilt) reach \(r.reach) islands \(r.islands) corners \(r.corners.count) open \(r.open.reduce(0) { $0 + $1.length }) \(o.outcome) loose \(o.loose)")
     }
-    for p in plan.pieces where p.fins.count > 1 || p.stiffness < 0.3 { print("FROG piece", p.fins.map { "\(plan.fins[$0].line.offset)" }, "ties", p.ties.count, "k", p.stiffness) }
+    for p in plan.pieces where p.fins.count > 1 || p.stiffness < 0.3 || p.hold < 1.5 { print("FROG piece", p.fins.map { "\(plan.fins[$0].line.offset)" }, "ties", p.ties.count, "k", p.stiffness, "hold", p.hold) }
     for w in model.stepWarnings.values.flatMap(\.self) { print("FROG warning", w) }
+    for c in plan.collisions { print("FROG collision", c) }
     for f in plan.fins.sorted(by: { ($0.overhang, $0.line.offset) < ($1.overhang, $1.line.offset) }) {
         print(String(format: "FROG fin %d dir %.1f off %.2f  s %.2f…%.2f z %.2f…%.2f", f.overhang, atan2(f.line.along.y, f.line.along.x) * 180 / .pi, f.line.offset, f.from, f.to, f.bottom, f.top),
-              "teeth", f.teeth.map { ($0.s * 100).rounded() / 100 }, "foot", f.footTeeth.map { ($0.s * 100).rounded() / 100 }, "feet", f.feet.map { "\(($0.from * 10).rounded() / 10)…\(($0.to * 10).rounded() / 10)×\(($0.halfWidth * 20).rounded() / 10)" })
+              "teeth", f.teeth.map { ($0.s * 100).rounded() / 100 }, "foot", f.footTeeth.map { ($0.s * 100).rounded() / 100 }, "feet", f.feet.map { "\(($0.from * 10).rounded() / 10)…\(($0.to * 10).rounded() / 10)×\(($0.width * 10).rounded() / 10)" })
         for r in f.ribs { print("FROG   rib", r.line.point(r.outline[0].x), "to", r.line.point(r.outline.map(\.x).max()!), "z", r.outline.map(\.y).min()!, r.outline.map(\.y).max()!, "teeth", r.teeth.count) }
     }
 }

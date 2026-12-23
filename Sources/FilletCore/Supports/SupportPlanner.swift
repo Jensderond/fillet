@@ -7,9 +7,12 @@ import simd
 struct SupportPlanner {
     let map: OverhangMap
     let settings: SupportSettings
+    let sections: SectionCache
 
     var plan = SupportPlan()
     var drafts: [FinDraft] = []
+    /// Blocks on the bed under the middle of pieces, by the fin they belong to.
+    var pads: [Int: Pad] = [:]
 
     /// A lip that reaches out less than this prints in the air.
     static let lip = 3.0
@@ -22,9 +25,12 @@ struct SupportPlanner {
     static let cornerReach = 6.0
     /// The contact points under a fin that stands on the part: size across the fin and distance along
     /// it, and the distance where there is only room for ones as narrow as the fin.
-    static let toeWidth = 3.0
+    static let toeWidth = 1.7
     static let toeSpacing = 7.0
     static let narrowToeSpacing = 3.0
+    /// A wide toe flares out by this much right above its contact, and has run into the fin this high.
+    static let toeFlare = 0.3
+    static let toeHeight = 3.2
     static let footHeight = 0.4
     /// Between two feet, and a foot and the part: nearer, a squashed first layer joins them.
     static let footGap = 0.8
@@ -35,13 +41,15 @@ struct SupportPlanner {
     /// layer and welds to it, so there it only has one edge to touch with.
     static let toothSlope = 0.07
 
-    static func plan(_ map: OverhangMap, _ settings: SupportSettings) -> SupportPlan {
-        var planner = SupportPlanner(map: map, settings: settings)
+    /// - Parameter sections: what an earlier plan on the same map looked at.
+    static func plan(_ map: OverhangMap, _ settings: SupportSettings, sections: SectionCache? = nil) -> SupportPlan {
+        var planner = SupportPlanner(map: map, settings: settings, sections: sections ?? SectionCache(for: settings))
         planner.run()
         return planner.plan
     }
 
-    private init(map: OverhangMap, settings: SupportSettings) {
+    private init(map: OverhangMap, settings: SupportSettings, sections: SectionCache) {
+        self.sections = sections
         self.map = map
         self.settings = settings
     }
@@ -61,21 +69,25 @@ struct SupportPlanner {
             }
             support(r)
         }
-        let groups = steady()
+        let groups = leaving(steady())
         for r in plan.overhangs.indices {
             let mine = drafts.filter { $0.region == r }
             guard !mine.isEmpty else { continue }
             let standing = mine.count { !$0.isDropped }
-            plan.overhangs[r].outcome = standing > 0 ? .carried(fins: standing) : .leftOut(.unsteady)
-            plan.overhangs[r].fallen = mine.count - standing
+            plan.overhangs[r].outcome = standing > 0 ? .carried(fins: standing) : .leftOut(mine.contains(where: \.isEnclosed) ? .enclosed : .unsteady)
+            plan.overhangs[r].fallen = mine.filter(\.isDropped).compactMap { d in
+                let s = d.teeth.first ?? d.from, p = d.line.point(s)
+                return d.value(s, \.roof, min).map { (SIMD3(p.x, p.y, $0), d.isEnclosed) }
+            }
         }
         // Numbered again without the ones left out.
         var number: [Int: Int] = [:]
         for k in drafts.indices where !drafts[k].isDropped { number[k] = number.count }
-        let measured = groups.map { stiffness($0) }
-        plan.fins = drafts.indices.filter { !drafts[$0].isDropped }.map { finished($0) }
-        plan.pieces = zip(groups, measured).map { group, stiffness in
-            SupportPlan.Piece(fins: group.fins.compactMap { number[$0] }, ties: group.ties.flatMap { ties($0) }, stiffness: stiffness)
+        let feet = feet()
+        plan.fins = drafts.indices.filter { !drafts[$0].isDropped }.map { finished($0, feet: feet) }
+        plan.pieces = groups.map { group in
+            SupportPlan.Piece(fins: group.fins.compactMap { number[$0] }, ties: group.ties.flatMap { ties($0) }, stiffness: stiffness(group),
+                              hold: hold(group, feet: feet))
         }
     }
 
@@ -152,9 +164,12 @@ struct SupportPlanner {
         addRibs(r, along: along)
         addEdgeRibs(r, along: along)
 
+        /// Beside the nearest ray of a star, so the two can be tied.
+        func heading(at p: SIMD3<Double>) -> SIMD2<Double> { isStar ? nearest(to: SIMD2(p: p))?.line.along ?? along : along }
+
         // Every lowest point on a tooth, then every corner of the outline near one.
         for island in region.islands where !drafts.contains(where: { $0.region == r && isUnder($0, island) }) {
-            addShort(r, along: along, at: island, inset: [0])
+            addShort(r, along: heading(at: island), at: island, inset: [0])
         }
         let half = settings.thickness / 2
         var tried: [SIMD3<Double>] = []
@@ -164,7 +179,7 @@ struct SupportPlanner {
             if addTooth(near: corner, r) { continue }
             tried.append(corner)
             // Level with the edge first, then further in.
-            let across = SIMD2(-along.y, along.x), inside = side(of: corner, region, across)
+            let along = heading(at: corner), inside = side(of: corner, region, SIMD2(-along.y, along.x))
             addShort(r, along: along, at: corner, inset: [half, half + 0.4, half + 1, half + 2, half + 3].map { $0 * inside })
             if !isHeld(corner, r) { plan.overhangs[r].loose.append(corner) }
         }
@@ -190,7 +205,7 @@ struct SupportPlanner {
             guard to > from else { return }
             guard to - from > farthest else { from = to; if to == high { return }; continue }
             // The middle first, then ever further from it.
-            let middle = (from + to) / 2, room = (to - from) / 2 - closest
+            let middle = (from + to) / 2, room = (to - from) / 2 - max(closest, settings.spacing * 0.45)
             var filled: Double?
             for k in 1..<Int(room) * 2 + 2 where filled == nil && left > 0 {
                 let offset = middle + Double(k / 2) * (k % 2 == 0 ? 1 : -1)

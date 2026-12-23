@@ -15,7 +15,7 @@ struct SupportPlan: Sendable {
         var teeth: [Tooth]
         /// Contact points with the part it stands on.
         var footTeeth: [Tooth]
-        /// Flat strips on the bed that widen its bottom.
+        /// What widens its bottom: flat strips on the bed, and its wide toes on the part.
         var feet: [Foot]
         /// Plates square to it that start in its middle.
         var ribs: [Rib] = []
@@ -52,20 +52,25 @@ struct SupportPlan: Sendable {
         var point: SIMD3<Double>
     }
 
+    /// A block across a fin, from one place along its line to another.
     struct Foot: Hashable, Sendable {
         var from, to: Double
-        /// To both sides of the fin's middle.
-        var halfWidth: Double
-        var bottom: Double
-        var height: Double
+        /// Seen from the fin's end, as (to its left, height): counter-clockwise.
+        var outline: [SIMD2<Double>]
         /// Stands on the part, not on the bed: a contact point, so the gap ends at it.
         var isToe = false
+
+        var width: Double { outline.reduce(-.infinity) { max($0, $1.x) } - outline.reduce(.infinity) { min($0, $1.x) } }
+        var bottom: Double { outline.reduce(.infinity) { min($0, $1.y) } }
+        var top: Double { outline.reduce(-.infinity) { max($0, $1.y) } }
     }
 
     /// A tie between two fins, in the plane of its line.
     struct Tie: Sendable {
         var line: FinLine
         var outline: [SIMD2<Double>]
+        /// Goes from side to side of the fins, instead of into them.
+        var isTouching: Bool
     }
 
     /// Fins that come off in one piece: alone, crossing in a star, or tied.
@@ -75,6 +80,8 @@ struct SupportPlan: Sendable {
         var ties: [Tie]
         /// How hard its top pushes back, N/mm.
         var stiffness: Double
+        /// How many times over what it stands on takes a knock at its top.
+        var hold: Double
     }
 
     /// What became of one overhang.
@@ -84,8 +91,8 @@ struct SupportPlan: Sendable {
         var outcome: SupportsReport.Outcome
         /// Corners of its outline too far from anything that holds them.
         var loose: [SIMD3<Double>] = []
-        /// Fins left out because they couldn't stand.
-        var fallen = 0
+        /// Where fins were left out because they couldn't stand, or couldn't come out.
+        var fallen: [(point: SIMD3<Double>, isEnclosed: Bool)] = []
     }
 
     var fins: [Fin] = []

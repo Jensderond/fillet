@@ -11,6 +11,8 @@ struct SupportEngine {
     struct Outcome {
         /// Nil when no overhang needs fins.
         var shape: Shape?
+        /// Its display mesh, which comes along while it is made.
+        var mesh: Mesh
         var report: SupportsReport
         var warnings: [String]
     }
@@ -26,6 +28,8 @@ struct SupportEngine {
     private var meshes: [(shape: Shape, mesh: Mesh)] = []
     private var columns: [(shapes: [Shape], columns: SolidColumns)] = []
     private var maps: [(key: MapKey, map: OverhangMap)] = []
+    private var sections: (key: MapKey, cache: SectionCache)?
+    private var builder = SupportBuilder()
 
     /// Enough for a few bodies and the last few states of a design: a step back, a parameter tried twice.
     private static let keptMeshes = 48, keptMaps = 4
@@ -38,14 +42,15 @@ struct SupportEngine {
                        times: TextureStageTimes? = nil) throws -> Outcome {
         times?.restart()
         let map = overhangs(of: bodies, step, picked: picked, angle: settings.angle, times)
-        let plan = SupportPlanner.plan(map, settings)
+        let plan = SupportPlanner.plan(map, settings, sections: sections(of: maps[maps.count - 1].key, settings))
         times?.mark("plan")
-        let shape = try SupportBuilder.build(plan)
+        let solids = try builder.build(plan)
+        let shape = solids.isEmpty ? nil : try Shape.compound(solids.map(\.shape))
         times?.mark("build")
-        var report = Self.report(plan, map, bodies)
+        var report = Self.report(plan, map, bodies, solids)
         report.angle = settings.angle
         if picked == nil { report.checked = bodies.filter { !$0.isSupport && (step.bodies.isEmpty || step.bodies.contains($0.ref)) }.map(\.ref) }
-        return Outcome(shape: shape, report: report, warnings: Self.warnings(plan, map, report, bodies, settings, isPicked: picked != nil))
+        return Outcome(shape: shape, mesh: Mesh(joining: solids.map(\.mesh)), report: report, warnings: Self.warnings(plan, map, report, settings, isPicked: picked != nil))
     }
 
     mutating func overhangs(of bodies: [EvaluatedBody], _ step: Supports, picked: [BodyRef: Set<Int>]?, angle: Double,
@@ -72,8 +77,9 @@ struct SupportEngine {
             columns.append(columns.remove(at: i))
             return columns[columns.count - 1].columns
         }
-        // As fine as what is exported, so the fins fit the mesh that is printed.
-        let deflection = TextureEngine.exportDeflection
+        // Nearly as fine as what is exported, so the fins fit the mesh that is printed: it is off by a
+        // tenth of a layer at most, and has half the triangles to look at.
+        let deflection = (linear: 0.015, angular: 0.15)
         let missing = shapes.filter { shape in !meshes.contains { $0.shape === shape } }
         let made = Mutex<[Int: Mesh]>([:])
         DispatchQueue.concurrentPerform(iterations: missing.count) { i in
@@ -90,9 +96,20 @@ struct SupportEngine {
         return columns
     }
 
+    /// The sections the last plan looked at, when they are of the same map and this thick.
+    private mutating func sections(of key: MapKey, _ settings: SupportSettings) -> SectionCache {
+        if let sections, sections.key == key, sections.cache.fits(settings) {
+            sections.cache.trim()
+            return sections.cache
+        }
+        let cache = SectionCache(for: settings)
+        sections = (key, cache)
+        return cache
+    }
+
     // MARK: Reporting
 
-    private static func report(_ plan: SupportPlan, _ map: OverhangMap, _ bodies: [EvaluatedBody]) -> SupportsReport {
+    private static func report(_ plan: SupportPlan, _ map: OverhangMap, _ bodies: [EvaluatedBody], _ solids: [SupportBuilder.Solid]) -> SupportsReport {
         var regions: [SupportsReport.Region] = []
         for o in plan.overhangs {
             for part in map.regions[o.region].parts where part.area > 0 {
@@ -100,6 +117,7 @@ struct SupportEngine {
                 regions.append(SupportsReport.Region(
                     body: bodies[part.body].ref, faces: part.faces.sorted(), area: part.area, center: Vec3(middle), lowest: part.lowest,
                     outcome: o.outcome))
+                regions[regions.count - 1].pieces = plan.pieces.indices.filter { p in plan.pieces[p].fins.contains { plan.fins[$0].overhang == o.region } }
             }
         }
         regions.sort { $0.area > $1.area }
@@ -110,15 +128,30 @@ struct SupportEngine {
             let degrees = atan2(fin.line.along.y, fin.line.along.x) * 180 / .pi
             return ((degrees * 10).rounded() / 10 + 360).truncatingRemainder(dividingBy: 180)
         }).sorted()
-        report.pieces = plan.pieces.count
+        for o in plan.overhangs {
+            guard case .carried = o.outcome else { continue }
+            report.bareSpots += o.fallen.map { SupportsReport.BareSpot(point: Vec3($0.point), reason: $0.isEnclosed ? .stuck : .unsteady) }
+                + o.loose.map { SupportsReport.BareSpot(point: Vec3($0), reason: .noRoom) }
+        }
+        var face = 0
+        report.pieces = zip(plan.pieces, solids).map { piece, solid in
+            let first = face
+            face += solid.shape.faceCount
+            return SupportsReport.Piece(faces: first..<face, fins: piece.fins.count, volume: solid.volume,
+                                        height: piece.fins.reduce(0) { max($0, plan.fins[$1].top - plan.fins[$1].bottom) })
+        }
         report.stiffness = plan.pieces.map(\.stiffness).min()
-        let widths = plan.fins.flatMap(\.feet).filter { !$0.isToe }.map { $0.halfWidth * 2 }
+        report.hold = plan.pieces.map(\.hold).min()
+        let widths = plan.fins.flatMap(\.feet).filter { !$0.isToe }.map(\.width)
         if let narrowest = widths.min(), let widest = widths.max() { report.footWidths = narrowest...widest }
         return report
     }
 
-    private static func warnings(_ plan: SupportPlan, _ map: OverhangMap, _ report: SupportsReport, _ bodies: [EvaluatedBody],
-                                 _ settings: SupportSettings, isPicked: Bool) -> [String] {
+    /// From here on fins under round shapes are more work and plastic than a slicer's tree (the frog:
+    /// 30 g and 2 hours against 23 g and 1.5).
+    private static let manyFins = 30
+
+    private static func warnings(_ plan: SupportPlan, _ map: OverhangMap, _ report: SupportsReport, _ settings: SupportSettings, isPicked: Bool) -> [String] {
         var all: [String] = []
         let angle = Expr(settings.angle)
         if report.regions.isEmpty {
@@ -130,29 +163,30 @@ struct SupportEngine {
             let left = report.regions.filter {
                 $0.outcome == .leftOut(reason) && $0.area > 4
             }
-            guard let first = left.first else { continue }
-            let height = Expr((first.lowest * 10).rounded() / 10)
-            all.append(left.count == 1 ? "The overhang at a height of \(height) mm \(reason.text)"
-                : "\(left.count) overhangs have no fins: the one at a height of \(height) mm \(reason.text)")
+            guard !left.isEmpty else { continue }
+            let heights = left.prefix(3).map { "\(Expr(($0.lowest * 10).rounded() / 10))" }
+            all.append(left.count == 1 ? "The overhang at a height of \(heights[0]) mm \(reason.text)"
+                : "\(left.count) overhangs have no fins, at heights of \(heights.joined(separator: ", "))\(left.count > 3 ? " mm and more" : " mm"): each \(reason.text)")
         }
-        let loose = plan.overhangs.reduce(0) { $0 + $1.loose.count }
+        let loose = report.bareSpots.count { $0.reason == .noRoom }
         if loose > 0 {
             all.append("\(loose == 1 ? "A corner" : "\(loose) corners") of an overhang \(loose == 1 ? "has" : "have") no room for a fin nearby: the slicer may warn about it")
         }
-        let fallen = plan.overhangs.reduce(0) { if case .carried = $1.outcome { $0 + $1.fallen } else { $0 } }
+        let fallen = report.bareSpots.count { $0.reason == .unsteady }, stuck = report.bareSpots.count { $0.reason == .stuck }
         if fallen > 0 {
             all.append("\(fallen == 1 ? "One spot has" : "\(fallen) spots have") no fin, because it couldn't stand there: look at the overhangs from below")
         }
+        if stuck > 0 {
+            all.append("\(stuck == 1 ? "One spot has" : "\(stuck) spots have") no fin, because it couldn't come out again: look at the overhangs from below")
+        }
+        // A figure: a fence of fins under round shapes, which a tree branches out under.
+        let carried = plan.overhangs.filter { if case .carried = $0.outcome { true } else { false } }.map { map.regions[$0.region] }
+        let round = carried.filter { $0.tilt >= OverhangMap.level }.reduce(0) { $0 + $1.area }
+        if report.fins >= manyFins, round > carried.reduce(0, { $0 + $1.area }) / 2 {
+            all.append("It takes \(report.fins) fins, about \(Int((report.volume * Material.pla.density / 1000).rounded())) g, to hold up a shape this round: the slicer's own tree supports probably suit it better")
+        }
         if settings.thickness <= 0.45 { all.append("Fins this thin don't print with a 0.4 mm nozzle") }
         if settings.toothWidth <= 0.45 { all.append("Teeth this narrow don't print with a 0.4 mm nozzle") }
-        let isTextured = bodies.contains { b in
-            guard !b.textures.isEmpty else { return false }
-            let covered = b.textures.reduce(into: Set<Int>()) { $0.formUnion(TextureEngine.faces(of: $1, on: b.shape)) }
-            return report.regions.contains { r in
-                if case .carried = r.outcome { r.body == b.ref && !covered.isDisjoint(with: r.faces) } else { false }
-            }
-        }
-        if isTextured { all.append("A face these fins hold up has a texture, which may reach the fins: leave that face out of it") }
         return all
     }
 }

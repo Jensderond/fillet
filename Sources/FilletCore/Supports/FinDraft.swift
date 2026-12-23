@@ -40,8 +40,10 @@ struct FinDraft: Sendable {
     var ribs: [FinDraft] = []
     /// Meets the other fins with this number in the middle of a star.
     var star: Int?
-    /// Can't stand, and is left out.
+    /// Can't stand, or is stuck, and is left out.
     var isDropped = false
+    /// There is no way out of the part for it.
+    var isEnclosed = false
 
     var from: Double { pieces[0].from }
     var to: Double { pieces[pieces.count - 1].to }

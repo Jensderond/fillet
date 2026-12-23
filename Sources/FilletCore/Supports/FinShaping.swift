@@ -9,20 +9,23 @@ extension SupportPlanner {
     func fins(_ r: Int, _ line: FinLine, within range: ClosedRange<Double> = -Double.infinity...Double.infinity, around others: [FinDraft],
               near: Double? = nil, leavesStubs: Bool = false) -> (fins: [FinDraft], stubs: [Stub]) {
         // Room beside the overhang for a short fin to go on into.
-        let margin = shortest(for: map.columns.high.z - map.bed) + 1
+        let margin = max(shortest(for: map.columns.high.z - map.bed), Self.longestStand) + 1
         let blocks = others.flatMap { blocks($0, line) }
         var found: (fins: [FinDraft], stubs: [Stub]) = ([], [])
         for stretch in map.stretches(under: r, along: line, halfWidth: settings.thickness / 2, apart: 2 * margin) {
             let from = max(max(stretch.lowerBound, near.map { $0 - 2 * margin } ?? -.infinity) - margin, range.lowerBound)
             let to = min(min(stretch.upperBound, near.map { $0 + 2 * margin } ?? .infinity) + margin, range.upperBound)
             guard from < to else { continue }
-            let section = FinSection(line: line, from: from, to: to, region: r, map: map, settings: settings, blocks: blocks)
+            let section = sections.section(line, from: from, to: to, region: r, map: map, settings: settings, blocks: blocks)
             let more = fins(r, line, cells: section.cells, near: near, leavesStubs: leavesStubs)
             found.fins += more.fins
             found.stubs += more.stubs
         }
         return found
     }
+
+    /// No fin is made longer than this for standing on toes.
+    private static let longestStand = 8.0
 
     /// The least length for a fin this high: shorter ones fall over lengthwise, whatever is beside them.
     private func shortest(for height: Double) -> Double {
@@ -88,7 +91,9 @@ extension SupportPlanner {
 
             // A short fin topples: it goes on beside the overhang.
             var draft = FinDraft(region: r, line: line, pieces: run.pieces, teeth: [], toes: [])
-            let length = shortest(for: draft.top - draft.bottom)
+            // Longer still on toes, which hold it by a point at each end.
+            let height = draft.top - draft.bottom, isOnBed = run.pieces.contains { min($0.low.x, $0.low.y) <= map.bed }
+            let length = isOnBed ? shortest(for: height) : max(shortest(for: height), min(height / 5, Self.longestStand))
             var isHeldAtStart = map.isHeld(at: line.point(start - 0.05), z: run.pieces[0].roof.x, outward: -line.along)
             var isHeldAtEnd = map.isHeld(at: line.point(end + 0.05), z: run.pieces[run.pieces.count - 1].roof.y, outward: line.along)
             if let near, end - start > length * 1.5 {
@@ -109,8 +114,8 @@ extension SupportPlanner {
             draft.teeth = topTeeth(draft, isHeldAtStart: isHeldAtStart, isHeldAtEnd: isHeldAtEnd, islands: below)
             draft.toes = toes(draft)
             standOnToes(&draft)
-            let isOnBed = draft.pieces.contains { $0.low.x == map.bed && $0.to - $0.from > 1e-3 }
-            guard !draft.teeth.isEmpty, isOnBed || !draft.toes.isEmpty else { continue }
+            let standsOnBed = draft.pieces.contains { $0.low.x == map.bed && $0.to - $0.from > 1e-3 }
+            guard !draft.teeth.isEmpty, standsOnBed || !draft.toes.isEmpty else { continue }
             result.append(draft)
         }
         return (result, stubs)

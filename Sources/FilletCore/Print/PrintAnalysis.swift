@@ -1,6 +1,7 @@
 import FilletKernel
 import Foundation
 import simd
+import Synchronization
 
 /// Filament materials for weight estimates.
 public enum Material: String, Hashable, Sendable, Codable, CaseIterable {
@@ -73,6 +74,26 @@ public struct PrintAnalysis: Sendable {
     ///   overhang when it is tilted more than this from vertical (a vertical
     ///   wall is 0°, a flat ceiling 90°).
     public static func analyze(meshes: [Mesh], preset: PrinterPreset, overhangAngleDegrees: Double = 45) -> PrintAnalysis {
+        analyze(meshes: meshes, topologies: topologies(of: meshes), preset: preset, overhangAngleDegrees: overhangAngleDegrees)
+    }
+
+    /// How the edges of a mesh fit together, which takes most of an analysis to find out.
+    struct Topology: Hashable, Sendable {
+        var boundary = 0, nonManifold = 0
+    }
+
+    /// The topology of each mesh, worked out concurrently.
+    static func topologies(of meshes: [Mesh]) -> [Topology] {
+        let found = Mutex([Topology](repeating: Topology(), count: meshes.count))
+        DispatchQueue.concurrentPerform(iterations: meshes.count) { i in
+            let mesh = meshes[i], one = edgeTopology(mesh, mesh.positions.map { SIMD3<Double>($0) })
+            found.withLock { $0[i] = Topology(boundary: one.boundary, nonManifold: one.nonManifold) }
+        }
+        return found.withLock { $0 }
+    }
+
+    /// The analysis of meshes whose topologies are known.
+    static func analyze(meshes: [Mesh], topologies: [Topology], preset: PrinterPreset, overhangAngleDegrees: Double) -> PrintAnalysis {
         var lo: SIMD3<Double>?
         var hi: SIMD3<Double>?
         for m in meshes {
@@ -114,7 +135,7 @@ public struct PrintAnalysis: Sendable {
                 overhangs.append(MeshTriangle(mesh: mi, triangle: t))
                 overhangArea += area2 / 2
             }
-            let topo = edgeTopology(mesh, pos)
+            let topo = topologies[mi]
             boundary += topo.boundary
             nonManifold += topo.nonManifold
             if topo.boundary > 0 || topo.nonManifold > 0 || triCount == 0 { watertight = false }
