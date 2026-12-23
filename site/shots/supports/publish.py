@@ -87,8 +87,9 @@ cut("fins", "supports/panel.png", PANEL, TOP, RIGHT, need("fins", "Fins")[1] - 6
 section(scrolled, "supports/panel-fins.png", "Fins", "Snapping off")
 section(scrolled, "supports/panel-teeth.png", "Snapping off", "Standing")
 
-# Close up: the teeth, and tall fins from the side.
+# Close up: the teeth, tall fins from the side, and the calibration piece.
 cut("teeth", "supports/teeth.png", 0, 400, 925, 690, 1600)
 cut("tied", "supports/tied.png", 110, TOP, 890, BOTTOM)
 
+cut("calibration", "supports/calibration.png", 50, 408, 1040, 850, 1600)
 cut("export-menu", "supports/export-menu.png", 995, 26, RIGHT, bottom("export-menu", "Include supports", panel=False) + 22)

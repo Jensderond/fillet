@@ -1,7 +1,7 @@
 {
   "features" : [
     {
-      "id" : "7B895D4A-4CC0-4B01-8DFD-B28E52F2E702",
+      "id" : "A458D1C2-032C-40EE-8232-61B655115AF8",
       "kind" : {
         "plane" : {
           "offset" : "0",
@@ -11,7 +11,7 @@
         "shapes" : [
           {
             "construction" : false,
-            "id" : "7AE5F622-BB57-470A-8153-6CC2665D4668",
+            "id" : "3A6B0A68-311A-428F-8FB5-6CD913E9D03E",
             "kind" : {
               "anchor" : "corner",
               "angle" : "0",
@@ -31,7 +31,7 @@
       "suppressed" : false
     },
     {
-      "id" : "B2D5E472-E04B-425E-BE38-DFB9DC6DC006",
+      "id" : "5CE4F780-D560-42D4-B487-797D0E676C09",
       "kind" : {
         "distance" : "-5",
         "operation" : "newBody",
@@ -41,7 +41,7 @@
             "y" : 23.375
           }
         ],
-        "sketch" : "7B895D4A-4CC0-4B01-8DFD-B28E52F2E702",
+        "sketch" : "A458D1C2-032C-40EE-8232-61B655115AF8",
         "symmetric" : false,
         "taper" : "0",
         "targets" : [
@@ -53,12 +53,12 @@
       "suppressed" : false
     },
     {
-      "id" : "D78DF49D-C1CA-4708-8E0D-95F59F5B28F9",
+      "id" : "058270E9-0A37-4F00-B9FF-ABDD3E460659",
       "kind" : {
-        "body" : "B2D5E472-E04B-425E-BE38-DFB9DC6DC006",
+        "body" : "5CE4F780-D560-42D4-B487-797D0E676C09",
         "edges" : [
           {
-            "body" : "B2D5E472-E04B-425E-BE38-DFB9DC6DC006",
+            "body" : "5CE4F780-D560-42D4-B487-797D0E676C09",
             "signature" : {
               "curve" : "line",
               "end" : {
@@ -86,7 +86,7 @@
             }
           },
           {
-            "body" : "B2D5E472-E04B-425E-BE38-DFB9DC6DC006",
+            "body" : "5CE4F780-D560-42D4-B487-797D0E676C09",
             "signature" : {
               "curve" : "line",
               "end" : {
@@ -121,7 +121,7 @@
       "suppressed" : false
     },
     {
-      "id" : "EF5CC75B-8156-4D07-A783-D404BFDB55FA",
+      "id" : "349870FC-2805-48B0-BEDB-4686266525C5",
       "kind" : {
         "plane" : {
           "offset" : "0",
@@ -131,7 +131,7 @@
         "shapes" : [
           {
             "construction" : false,
-            "id" : "C1BE5909-A834-4EAB-9597-302641D34E25",
+            "id" : "51ADB8A9-F970-4AD2-AEA6-EE941E846FFE",
             "kind" : {
               "a" : {
                 "x" : "-14",
@@ -146,7 +146,7 @@
           },
           {
             "construction" : false,
-            "id" : "CF2CC40D-6F32-4693-86E1-3404176490C6",
+            "id" : "9BC21C9C-9A31-43EE-B1CD-CA700ACD3578",
             "kind" : {
               "a" : {
                 "x" : "14",
@@ -161,7 +161,7 @@
           },
           {
             "construction" : false,
-            "id" : "8118C52B-0738-4F3E-A124-19DA6AFC1339",
+            "id" : "450F7BBC-D986-4F71-B93F-E3CB21187089",
             "kind" : {
               "end" : {
                 "x" : "-14",
@@ -180,7 +180,7 @@
           },
           {
             "construction" : false,
-            "id" : "777D9B79-C4D0-46FA-A9BA-FD3BE6B5D024",
+            "id" : "52EE5B28-E664-4F86-B0A9-57D8195A5070",
             "kind" : {
               "a" : {
                 "x" : "-14",
@@ -200,7 +200,7 @@
       "suppressed" : false
     },
     {
-      "id" : "F4C04623-2727-4838-BA4D-782BBAE2BC58",
+      "id" : "034C11A8-9C2C-4FA6-9CEF-64653AB465E4",
       "kind" : {
         "distance" : "50",
         "operation" : "join",
@@ -210,11 +210,11 @@
             "y" : 76.3125
           }
         ],
-        "sketch" : "EF5CC75B-8156-4D07-A783-D404BFDB55FA",
+        "sketch" : "349870FC-2805-48B0-BEDB-4686266525C5",
         "symmetric" : false,
         "taper" : "0",
         "targets" : [
-          "B2D5E472-E04B-425E-BE38-DFB9DC6DC006"
+          "5CE4F780-D560-42D4-B487-797D0E676C09"
         ],
         "type" : "extrude"
       },
@@ -222,7 +222,7 @@
       "suppressed" : false
     },
     {
-      "id" : "6352218D-2286-4675-B839-A32CF53FFBBA",
+      "id" : "3AE6E497-378E-4451-BD7F-D98FB28A33C4",
       "kind" : {
         "plane" : {
           "offset" : "45",
@@ -232,7 +232,7 @@
         "shapes" : [
           {
             "construction" : false,
-            "id" : "77FBE752-E8FC-4A1D-91F9-942DCE9C010D",
+            "id" : "7869E824-A6D1-437B-A363-C70876F69B5A",
             "kind" : {
               "a" : {
                 "x" : "-14",
@@ -247,7 +247,7 @@
           },
           {
             "construction" : false,
-            "id" : "9E454DA2-4B38-4BD0-A100-4D97FF73A91B",
+            "id" : "4C8FF21D-4BD7-4DC0-8586-F78275EBB663",
             "kind" : {
               "a" : {
                 "x" : "14",
@@ -262,7 +262,7 @@
           },
           {
             "construction" : false,
-            "id" : "E0569CCF-02C3-41BB-B490-8B247096CC29",
+            "id" : "6C4F8052-5E62-4808-BB8E-986926441970",
             "kind" : {
               "end" : {
                 "x" : "-14",
@@ -281,7 +281,7 @@
           },
           {
             "construction" : false,
-            "id" : "474DAE1E-38E2-436B-A0CA-80C8AF51FBA6",
+            "id" : "D464A38B-0324-459B-B792-4DD98C534FF4",
             "kind" : {
               "a" : {
                 "x" : "-14",
@@ -301,7 +301,7 @@
       "suppressed" : false
     },
     {
-      "id" : "DA85D551-55F5-48F5-93BC-5D24FCB47AC6",
+      "id" : "1BD05AD7-510A-47A3-B259-E117E789182D",
       "kind" : {
         "distance" : "5",
         "operation" : "join",
@@ -311,11 +311,11 @@
             "y" : 80.13109086402767
           }
         ],
-        "sketch" : "6352218D-2286-4675-B839-A32CF53FFBBA",
+        "sketch" : "3AE6E497-378E-4451-BD7F-D98FB28A33C4",
         "symmetric" : false,
         "taper" : "0",
         "targets" : [
-          "B2D5E472-E04B-425E-BE38-DFB9DC6DC006"
+          "5CE4F780-D560-42D4-B487-797D0E676C09"
         ],
         "type" : "extrude"
       },
@@ -323,7 +323,7 @@
       "suppressed" : false
     },
     {
-      "id" : "264BEEF6-F1A6-44C0-905C-A04A90795DEE",
+      "id" : "CBECB49E-83E1-4F8F-AEC6-ADFD304AACB2",
       "kind" : {
         "anchor" : "world",
         "centers" : [
@@ -344,7 +344,7 @@
         "diameter" : "4.5 + clearance",
         "extent" : "throughAll",
         "face" : {
-          "body" : "B2D5E472-E04B-425E-BE38-DFB9DC6DC006",
+          "body" : "5CE4F780-D560-42D4-B487-797D0E676C09",
           "signature" : {
             "area" : 4400.203434570049,
             "centroid" : {
@@ -374,7 +374,7 @@
       "suppressed" : false
     },
     {
-      "id" : "4FDD0D8D-DBE1-46A4-AC20-80532B223C3D",
+      "id" : "371B2C0C-DC85-477E-B404-F9CF8A80268A",
       "kind" : {
         "angle" : "60",
         "bodies" : [
@@ -401,7 +401,7 @@
     {
       "comment" : "Print clearance, added to the diameter of preset screw holes. Tune it once for your printer.",
       "expression" : "0.2 mm",
-      "id" : "6441D6F1-CEFD-4D90-8748-05F7713B963E",
+      "id" : "AB5A61C8-75D1-44BA-99B7-9BC6826DA341",
       "name" : "clearance"
     }
   ],
