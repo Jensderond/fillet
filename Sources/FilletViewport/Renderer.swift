@@ -501,6 +501,12 @@ public final class ViewportRenderer: NSObject {
         for (id, faces) in fadeFaces {
             for i in faces { faceMarks[id, default: [:]][i, default: 0] |= 4 }
         }
+        if scene.overhang != nil {
+            for b in scene.bodies {
+                guard let tinted = b.overhangFaces, let count = bodies[b.id]?.faceCount else { continue }
+                for i in 0..<count where !tinted.contains(i) { faceMarks[b.id, default: [:]][i, default: 0] |= 8 }
+            }
+        }
         for (id, g) in bodies {
             g.faceStates = stateBuffer(faceMarks[id], count: g.faceCount)
             g.edgeStates = stateBuffer(edgeMarks[id], count: g.edgeCount)
@@ -733,6 +739,7 @@ public final class ViewportRenderer: NSObject {
             u.overhangColor = SIMD4(SIMD3(o.color.linear.x, o.color.linear.y, o.color.linear.z), 0.85)
             u.overhang = SIMD4(1, Float(sin(o.thresholdDegrees * .pi / 180)), Float(o.bedZ), 0)
         }
+        if let lean = scene.pickedLean { u.overhang.w = Float(sin(max(0.1, min(lean, 90)) * .pi / 180)) }
         u.misc = SIMD4(0.0008, Float(cam.distance * 0.0008), pal.rim, pal.specular)
         if let s = scene.section, s.normal.length > 1e-9 {
             let n = s.normal.normalized

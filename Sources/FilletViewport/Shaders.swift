@@ -24,7 +24,7 @@ struct FrameUniforms {
     float4 accent;       // selected-face fill, a = amount
     float4 hover;        // hovered-face fill, a = amount
     float4 overhangColor;
-    float4 overhang;     // x enabled, y sin(threshold), z bed z
+    float4 overhang;     // x enabled, y sin(threshold), z bed z, w = sin(lean) past which picked faces show picked (0 = all over)
     float4 misc;         // x line pull (perspective fraction), y line pull (ortho world units), z rim strength, w specular
     float4 section;      // section cut: xyz unit normal, w = -dot(normal, origin); all zero = none
     float4 sectionColor; // inside of cut bodies, a = how much it replaces the body colour
@@ -143,13 +143,16 @@ fragment float4 mesh_fragment(MeshOut in [[stage_in]], bool front [[front_facing
     if (!front && hasSection(U)) return float4(mix(base, U.sectionColor.rgb, U.sectionColor.a), D.color.a);
     base = mix(base, D.highlight.rgb, D.highlight.a);
     uint st = in.face < D.faceStateCount ? uint(faceState[in.face]) : 0u;
-    // Bit 4 marks a faded face; the low bits are hover (1) or picked (2).
-    bool faded = (st & 4u) != 0u;
+    // Bit 4 marks a faded face, bit 8 one without overhang tint; the low bits are hover (1) or picked (2).
+    bool faded = (st & 4u) != 0u, untinted = (st & 8u) != 0u;
     st &= 3u;
     if ((D.flags & 8u) != 0u && st == 0u && D.highlight.a <= 0.0) discard_fragment();
-    if (st == 2u) base = mix(base, U.accent.rgb, U.accent.a);
+    if (st == 2u) {
+        float shown = U.overhang.w > 0.0 ? smoothstep(U.overhang.w - 0.03, U.overhang.w, -normalize(in.worldNormal).z) : 1.0;
+        base = mix(base, U.accent.rgb, U.accent.a * shown);
+    }
     else if (st == 1u) base = mix(base, U.hover.rgb, U.hover.a);
-    float oh = (in.overhang > 0.0 && in.worldPos.z > U.overhang.z + 0.01) ? in.overhang : 0.0;
+    float oh = (in.overhang > 0.0 && !untinted && in.worldPos.z > U.overhang.z + 0.01) ? in.overhang : 0.0;
     base = mix(base, U.overhangColor.rgb, oh * U.overhangColor.a);
     float3 c = (D.flags & 2u) != 0u ? base : shade(base, normalize(in.worldNormal), in.worldPos, U);
     // Overhangs face down into the shadowed hemisphere; add a little emission so they read clearly.

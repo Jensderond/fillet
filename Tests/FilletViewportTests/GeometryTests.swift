@@ -185,6 +185,50 @@ struct RendererTests {
         #expect(abs(b.x - b.z) < 25)       // bottom face on the bed stays neutral
     }
 
+    /// `ViewportScene.pickedLean`: a picked face shows picked only where it leans out more.
+    @Test func pickedFacesCanShowJustTheirOverhang() throws {
+        let id = UUID()
+        var scene = ViewportScene(bodies: [SceneBody(id: id, mesh: DemoMeshes.box(min: [-10, -10, 10], max: [10, 10, 30]))],
+                                  showsGroundGrid: false)
+        let mesh = scene.bodies[0].mesh
+        scene.selection = Set(mesh.triangleFaces.map { .face(body: id, index: Int($0)) })
+        scene.pickedLean = 55
+        func blue(_ view: Camera.StandardView, picked: Bool) throws -> Int {
+            var shown = scene
+            if !picked { shown.selection = [] }
+            let image = try #require(renderer.snapshot(scene: shown, camera: Camera(target: Vec3(0, 0, 20), distance: 150).viewing(view),
+                                                       size: CGSize(width: 100, height: 100), scale: 1))
+            let p = pixel(image, x: 56, y: 44)
+            return p.z - p.x
+        }
+        #expect(try blue(.bottom, picked: true) > blue(.bottom, picked: false) + 20)
+        #expect(try abs(blue(.front, picked: true) - blue(.front, picked: false)) <= 3)
+    }
+
+    /// `SceneBody.overhangFaces`: only those are tinted, and a picked one that isn't still shows picked.
+    @Test func overhangTintKeepsToTheGivenFaces() throws {
+        let id = UUID()
+        let cam = Camera(target: Vec3(0, 0, 20), distance: 150).viewing(.bottom)
+        var scene = ViewportScene(bodies: [SceneBody(id: id, mesh: DemoMeshes.box(min: [-10, -10, 10], max: [10, 10, 30]))],
+                                  showsGroundGrid: false)
+        scene.overhang = OverhangStyle(thresholdDegrees: 45)
+        let below = { pixel(try #require(self.renderer.snapshot(scene: scene, camera: cam, size: CGSize(width: 100, height: 100), scale: 1)),
+                            x: 56, y: 44) }  // beside the axes, which show through at the middle
+        let mesh = scene.bodies[0].mesh
+        let bottom = try #require(zip(mesh.triangleFaces.indices, mesh.triangleFaces).first { t, _ in
+            (0..<3).allSatisfy { mesh.positions[Int(mesh.indices[3 * t + $0])].z == 10 }
+        }).1
+        scene.bodies[0].overhangFaces = [Int(bottom)]
+        let tinted = try below()
+        #expect(tinted.x > tinted.z + 60)
+        scene.bodies[0].overhangFaces = []
+        let plain = try below()
+        #expect(abs(plain.x - plain.z) < 36)
+        scene.selection = [.face(body: id, index: Int(bottom))]
+        let picked = try below()
+        #expect(picked.z - picked.x > plain.z - plain.x + 20)
+    }
+
     @Test func meshUploadsAreCached() throws {
         let id = UUID()
         var body = SceneBody(id: id, mesh: DemoMeshes.cube())

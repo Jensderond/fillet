@@ -76,6 +76,9 @@ public struct SceneBody: Identifiable, Sendable {
     /// towards the background, so a relief that is being recomputed doesn't read as the result.
     /// The renderer fades them in and out rather than switching, so a quick recompute barely shows.
     public var fadedFaces: Set<Int> = []
+    /// Faces the overhang tint may show on; nil: all of them. An overhang that fins hold up isn't one
+    /// to look at, and neither are the fins.
+    public var overhangFaces: Set<Int>?
 
     public init(id: UUID, mesh: Mesh, version: Int = 0, color: ViewportColor? = nil, opacity: Float = 1,
                 visible: Bool = true, highlight: BodyHighlight = .none, showsEdges: Bool = true, pickable: Bool = true) {
@@ -489,6 +492,9 @@ public struct ViewportScene: Sendable {
     /// Hover target; nil lets the viewport show its own pointer hover.
     public var hover: PickTarget?
     public var overhang: OverhangStyle?
+    /// Degrees from vertical: picked faces show picked only where they lean out more than this, as
+    /// when an overhang is what is picked. A ball's underside, not all of the ball. Nil: all over.
+    public var pickedLean: Double?
     public var handles: [Handle]
     public var measures: [MeasureAnnotation]
     /// Picked edges drawn over everything else (see `EdgeHighlight`).
