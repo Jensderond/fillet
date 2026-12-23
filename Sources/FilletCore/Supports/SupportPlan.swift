@@ -93,6 +93,8 @@ struct SupportPlan: Sendable {
         var loose: [SIMD3<Double>] = []
         /// Where fins were left out because they couldn't stand, or couldn't come out.
         var fallen: [(point: SIMD3<Double>, isEnclosed: Bool)] = []
+        /// What of it hangs free although it has fins, the largest first.
+        var bare: [SupportPlanner.Bare] = []
     }
 
     var fins: [Fin] = []

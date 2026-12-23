@@ -164,7 +164,7 @@ public struct Supports: Hashable, Sendable, Codable, FeatureReferencing {
     public func settings(using ev: Evaluator) throws -> SupportSettings {
         func number(_ value: SupportsValue, _ expr: Expr) throws -> Double {
             let n = try ev.evaluate(expr, as: value.kind)
-            guard value.range.contains(n) else { throw FeatureError("\(value.name) must be \(value.limits)") }
+            guard value.range.contains(n) else { throw FeatureError("“\(value.name)” must be \(value.limits)") }
             return n
         }
         let s = SupportSettings(

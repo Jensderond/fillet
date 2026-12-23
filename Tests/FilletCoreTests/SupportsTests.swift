@@ -97,10 +97,10 @@ struct SupportsRecomputeTests {
     }
 
     @Test(arguments: [
-        (SupportsValue.spacing, Expr("99"), "Spacing must be between 2 and 40 mm"),
-        (.angle, "5", "Hold up from must be between 10 and 89°"),
-        (.foot, "-1", "Foot must be between 0 and 20 mm"),
-        (.thickness, "4 * 2.5", "Thickness must be between 0.2 and 5 mm"),
+        (SupportsValue.spacing, Expr("99"), "“Spacing” must be between 2 and 40 mm"),
+        (.angle, "5", "“Hold up from” must be between 10 and 89°"),
+        (.foot, "-1", "“Foot” must be between 0 and 20 mm"),
+        (.thickness, "4 * 2.5", "“Thickness” must be between 0.2 and 5 mm"),
         (.toothSpacing, "tooth", "Unknown"),
     ])
     func reportsAValueItCannotUse(value: SupportsValue, expr: Expr, message: String) async throws {
@@ -365,6 +365,24 @@ struct SupportsTimelineTests {
         #expect(abs(bare.overhangArea - (12 * 12 + 58 * 16)) < 1)
         let check = model.printAnalysis(of: model.bodies, preset: .bambuA1Mini)
         #expect(check.overhangArea == 0 && abs(check.carriedArea - 58 * 16) < 1)
+    }
+
+    /// What fins don't reach stays an overhang in the print check, though its face has fins elsewhere.
+    @Test func thePrintCheckCountsWhatStillHangsFree() async throws {
+        let wall = UUID(), step = UUID()
+        var doc = Document()
+        doc.features = [
+            Feature(id: wall, name: "Wall", box(100, 6, 40, y: 3, z: 0)),
+            Feature(name: "Shelf", box(100, 20, 5, y: -9, z: 30, .join)),
+            Feature(name: "Step", box(50, 20, 28.7, atX: -25, y: -9, z: 0, .join)),
+            Feature(id: step, name: "Fins", .supports(Supports([.gap: 0.4]))),
+        ]
+        let model = await ModelEvaluator().evaluate(doc)
+        let open = try #require(model.supports[step]).openArea
+        #expect(open > 500)
+        let check = model.printAnalysis(of: model.bodies, preset: .bambuA1Mini)
+        #expect(abs(check.overhangArea - open) < 1 && !check.overhangTriangles.isEmpty)
+        #expect(check.carriedArea > 500 && abs(check.carriedArea + check.overhangArea - 1900) < 5)
     }
 
     /// Fins of one step are in the way of the next, and need none themselves.

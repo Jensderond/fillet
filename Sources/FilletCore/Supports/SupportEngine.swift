@@ -117,6 +117,8 @@ struct SupportEngine {
                 regions.append(SupportsReport.Region(
                     body: bodies[part.body].ref, faces: part.faces.sorted(), area: part.area, center: Vec3(middle), lowest: part.lowest,
                     outcome: o.outcome))
+                // Its share of what hangs free, when it runs over several bodies.
+                regions[regions.count - 1].bareArea = min(o.bare.reduce(0) { $0 + $1.area } * part.area / max(map.regions[o.region].area, 1e-9), part.area)
                 regions[regions.count - 1].pieces = plan.pieces.indices.filter { p in plan.pieces[p].fins.contains { plan.fins[$0].overhang == o.region } }
             }
         }
@@ -132,6 +134,7 @@ struct SupportEngine {
             guard case .carried = o.outcome else { continue }
             report.bareSpots += o.fallen.map { SupportsReport.BareSpot(point: Vec3($0.point), reason: $0.isEnclosed ? .stuck : .unsteady) }
                 + o.loose.map { SupportsReport.BareSpot(point: Vec3($0), reason: .noRoom) }
+                + o.bare.map { SupportsReport.BareSpot(point: Vec3($0.point), reason: .tooFar) }
         }
         var face = 0
         report.pieces = zip(plan.pieces, solids).map { piece, solid in
@@ -167,6 +170,11 @@ struct SupportEngine {
             let heights = left.prefix(3).map { "\(Expr(($0.lowest * 10).rounded() / 10))" }
             all.append(left.count == 1 ? "The overhang at a height of \(heights[0]) mm \(reason.text)"
                 : "\(left.count) overhangs have no fins, at heights of \(heights.joined(separator: ", "))\(left.count > 3 ? " mm and more" : " mm"): each \(reason.text)")
+        }
+        let free = report.regions.reduce(0) { $0 + $1.bareArea }
+        if free >= 1, let worst = plan.overhangs.flatMap(\.bare).max(by: { $0.area < $1.area }) {
+            func number(_ x: Double) -> String { "\(Expr((x * 10).rounded() / 10))" }
+            all.append("About \(Int(free.rounded(.up))) mm² of the overhangs still hangs free, too far from a fin: most of it near x \(number(worst.point.x)), y \(number(worst.point.y)), at a height of \(number(worst.point.z)) mm")
         }
         let loose = report.bareSpots.count { $0.reason == .noRoom }
         if loose > 0 {

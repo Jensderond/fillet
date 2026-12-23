@@ -153,8 +153,9 @@ private struct PieceShape: Hashable, Sendable {
 
     func solid() throws -> Shape {
         func made(_ p: Prism) throws -> Shape { try Shape.prism(p.corners.map(Vec3.init), sweep: Vec3(p.sweep)) }
+        if clusters.count == 1, bridges.isEmpty { return try Shape.joiningPrisms(clusters[0].map(made), tidy: true) }
         let parts = try clusters.map { try Shape.joiningPrisms($0.map(made)) }
-        return try Shape.joiningPrisms(parts + bridges.map(made), touching: true)
+        return try Shape.joiningPrisms(parts + bridges.map(made), touching: true, tidy: true)
     }
 }
 

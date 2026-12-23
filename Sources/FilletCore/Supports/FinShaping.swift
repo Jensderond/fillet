@@ -58,7 +58,7 @@ extension SupportPlanner {
             var between: [FinPiece] = []
             var last = end
             let top = min(end.high.y, b.pieces[0].high.x)
-            if cells[b.first].start.s - end.to < 3 {
+            if cells[b.first].start.s - end.to < Self.smallHole {
                 for i in a.last + 1..<b.first {
                     guard let next = follow(cells[i], from: last, forward: true, top: top) else { break }
                     between.append(next)
@@ -110,16 +110,38 @@ extension SupportPlanner {
                 lengthen(&run.pieces, first: run.first, last: run.last, cells, to: length, within: earliest...latest)
             }
             draft.pieces = run.pieces
-
-            draft.teeth = topTeeth(draft, isHeldAtStart: isHeldAtStart, isHeldAtEnd: isHeldAtEnd, islands: below)
-            draft.toes = toes(draft)
-            standOnToes(&draft)
-            let standsOnBed = draft.pieces.contains { $0.low.x == map.bed && $0.to - $0.from > 1e-3 }
-            guard !draft.teeth.isEmpty, standsOnBed || !draft.toes.isEmpty else { continue }
-            result.append(draft)
+            result += leavingPieces(of: draft, isHeldAtStart: isHeldAtStart, isHeldAtEnd: isHeldAtEnd, islands: below)
         }
         return (result, stubs)
     }
+
+    /// A fin with its teeth and toes; or in two or more, end to end, when the whole can't come out of
+    /// the part and shorter ones can, like under the rim of a tray.
+    private func leavingPieces(of plain: FinDraft, isHeldAtStart: Bool, isHeldAtEnd: Bool, islands: [Double]) -> [FinDraft] {
+        func part(_ k: Int, of n: Int) -> FinDraft? {
+            var d = plain
+            let length = (plain.to - plain.from + settings.sideGap) / Double(n), from = plain.from + length * Double(k)
+            Self.trim(&d.pieces, from: from, to: k + 1 < n ? from + length - settings.sideGap : plain.to)
+            guard !d.pieces.isEmpty else { return nil }
+            d.teeth = topTeeth(d, isHeldAtStart: isHeldAtStart || k > 0, isHeldAtEnd: isHeldAtEnd || k + 1 < n,
+                               islands: islands.filter { $0 > d.from && $0 < d.to })
+            d.toes = toes(d)
+            standOnToes(&d)
+            let standsOnBed = d.pieces.contains { $0.low.x == map.bed && $0.to - $0.from > 1e-3 }
+            return d.teeth.isEmpty || (!standsOnBed && d.toes.isEmpty) ? nil : d
+        }
+        guard let whole = part(0, of: 1) else { return [] }
+        let most = Int((whole.to - whole.from) / Self.shortestPart)
+        guard most > 1, isStuck(whole), let smallest = part(0, of: most), !isStuck(smallest) else { return [whole] }
+        for n in 2...most {
+            let parts = (0..<n).compactMap { part($0, of: n) }
+            if parts.count == n, !parts.contains(where: isStuck) { return parts }
+        }
+        return [whole]
+    }
+
+    /// No fin is cut in parts shorter than this to get it out.
+    private static let shortestPart = 8.0
 
     func piece(_ cell: FinSection.Cell, _ a: FinSection.Room, _ b: FinSection.Room, isWanted: Bool) -> FinPiece {
         func top(_ room: FinSection.Room, _ cap: Double?) -> Double { min(room.high, cap.map { $0 - settings.gap } ?? .infinity) }

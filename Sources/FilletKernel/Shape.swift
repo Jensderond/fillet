@@ -126,13 +126,13 @@ public final class Shape: @unchecked Sendable {
 
     // MARK: Features
 
-    /// One solid from prisms that run into each other. Quick, since the result isn't tidied up or
-    /// checked: coplanar faces that meet stay apart. Quicker still when they are only `touching`: no two
-    /// overlap, they share parts of faces.
-    public static func joiningPrisms(_ shapes: [Shape], touching: Bool = false) throws -> Shape {
+    /// One solid from prisms that run into each other. Quick, since the result isn't checked. Quicker
+    /// still when they are only `touching`: no two overlap, they share parts of faces. `tidy` makes one
+    /// face of coplanar ones that meet.
+    public static func joiningPrisms(_ shapes: [Shape], touching: Bool = false, tidy: Bool = false) throws -> Shape {
         let handles: [OpaquePointer?] = shapes.map { $0.handle }
         return try withExtendedLifetime(shapes) {
-            try make(handles.withUnsafeBufferPointer { fk_join_prisms($0.baseAddress, Int32($0.count), touching) }, "Join")
+            try make(handles.withUnsafeBufferPointer { fk_join_prisms($0.baseAddress, Int32($0.count), touching, tidy) }, "Join")
         }
     }
 

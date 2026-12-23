@@ -35,6 +35,8 @@ struct OverhangMap: Sendable {
         var next = SIMD4<Int32>(repeating: -1)
         /// Distance to the nearest edge that holds; infinite when none does.
         var reach = Double.infinity
+        /// The way to that edge.
+        var toward = SIMD2<Double>.zero
     }
 
     /// A spot on an overhang's edge, found between two cells of the map.
@@ -194,6 +196,7 @@ struct OverhangMap: Sendable {
     /// The nearest node of the surface at height `z` above `p`.
     func node(at p: SIMD2<Double>, z: Double) -> Int? {
         let i = Int(((p.x - origin.x) / cell).rounded(.down)), j = Int(((p.y - origin.y) / cell).rounded(.down))
+        guard i >= -1, j >= -1, i <= width, j <= height else { return nil }
         var best: Int?
         var nearest = Double.infinity
         for jj in max(j - 1, 0)...max(min(j + 1, height - 1), max(j - 1, 0)) where jj < height {
@@ -493,6 +496,7 @@ struct OverhangMap: Sendable {
                 }
                 ring += 1
             }
+            for (i, p) in source { nodes[Int(i)].toward = p - center(nodes[Int(i)].cell) }
             for i in regions[r].nodes {
                 let node = nodes[Int(i)]
                 regions[r].reach = max(regions[r].reach, node.reach)

@@ -9,10 +9,10 @@ public struct SupportsReport: Hashable, Sendable {
     /// The pieces they come off in: fins too thin to stand alone are tied together in groups. In the
     /// order of the solids of the fins' body.
     public var pieces: [Piece] = []
-    /// How hard the top of the weakest piece pushes back, N/mm; nil without fins.
+    /// How stiff the weakest piece is: the force in N that moves its top 1 mm aside. Nil without fins.
     public var stiffness: Double?
-    /// How many times over the piece that tips over the easiest takes a knock of 0.3 N at its top; nil
-    /// without fins.
+    /// How firmly the weakest piece stands: the knock against its top it can take, as a multiple of the
+    /// 0.3 N a nozzle gives. Below 1 it would come loose while it prints. Nil without fins.
     public var hold: Double?
     /// Contact points between the fins and the overhangs they carry.
     public var teeth = 0
@@ -48,6 +48,8 @@ public struct SupportsReport: Hashable, Sendable {
             case stuck
             /// A corner of the outline without room for a fin near it.
             case noRoom
+            /// Farther from the fins than its first layer can bridge.
+            case tooFar
         }
 
         /// On the overhang's surface.
@@ -59,6 +61,9 @@ public struct SupportsReport: Hashable, Sendable {
     public var unsupported: [Region] {
         regions.filter { if case .leftOut(let reason) = $0.outcome { !reason.printsWithout } else { false } }
     }
+
+    /// What needs fins and has none near enough, in mm²: overhangs without and bare bits of the others.
+    public var openArea: Double { unsupported.reduce(0) { $0 + $1.area } + regions.reduce(0) { $0 + $1.bareArea } }
 
     /// Fins that come off together: one solid of the fins' body.
     public struct Piece: Hashable, Sendable {
@@ -99,6 +104,8 @@ public struct SupportsReport: Hashable, Sendable {
         /// Height of its lowest point, in mm.
         public var lowest: Double
         public var outcome: Outcome
+        /// What of its area hangs free although it has fins, in mm²: too far from any for its first layer.
+        public var bareArea = 0.0
         /// The pieces that hold it up, as indices in ``SupportsReport/pieces``.
         public var pieces: [Int] = []
 

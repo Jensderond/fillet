@@ -204,6 +204,20 @@ struct SupportPlannerTests {
         try s.verify()
     }
 
+    /// The mesh of a shelf can have a corner a hair before the place where the wall's side gap ends.
+    /// Whichever way the shelf points, the fins under it are the same.
+    @Test(arguments: [24.5, 24.7, 31])
+    func aShelfGetsTheSameFinsOnEitherSideOfAWall(_ width: Double) throws {
+        let pieces = try [1.0, -1.0].map { side in
+            let shelf = try Shape.box(corner: Vec3(-width / 2, -3, 0), size: Vec3(width, 6, 15))
+                .fused(with: .box(corner: Vec3(-width / 2, side > 0 ? 2 : -15, 12), size: Vec3(width, 13, 3)))
+            let s = try Supported(shelf)
+            try s.verify()
+            return s.report.pieces.map { ($0.volume * 100).rounded() }.sorted()
+        }
+        #expect(pieces[0] == pieces[1])
+    }
+
     @Test func aShortDeepShelfGetsFinsAlongTheWall() throws {
         let s = try Supported(shelf(width: 20, depth: 40))
         #expect(s.directions == [0])
@@ -252,6 +266,97 @@ struct SupportPlannerTests {
                 .cut(by: Shape.cylinder(base: Plane(origin: Vec3(0, 0, 30), normal: .unitZ, xDir: .unitX), radius: neck, height: 20))
         }
         #expect(try Supported(jar(neck: 2)).outcomes == [.leftOut(.enclosed)])
+    }
+
+    /// Too long for the opening over it, a fin is made in two.
+    @Test func cutsFinsThatAreTooLongToComeOut() throws {
+        let tray = try block(-40, -40, 0, 40, 40, 24).cut(by: block(-36, -36, 4, 36, 36, 20)).cut(by: block(-26, -26, 15, 26, 26, 30))
+        let s = try Supported(tray)
+        #expect(s.report.unsupported.isEmpty && s.report.bareSpots.isEmpty, "\(s.warnings)")
+        #expect(s.plan.fins.allSatisfy { $0.to - $0.from < 52 })
+        try s.verify()
+    }
+
+    /// The longest any straight line runs under an overhang between two things that hold its first layer:
+    /// fins, their ribs or the part. Whatever the slicer's direction, no line is longer than this in the air.
+    private func longestSpan(_ s: Supported) -> Double {
+        var longest = 0.0
+        for (r, region) in s.map.regions.enumerated() {
+            guard case .carried = s.plan.overhangs[r].outcome else { continue }
+            let plates = s.plan.fins.filter { $0.overhang == r }.flatMap { fin in
+                [(fin.line, fin.from, fin.to)] + fin.ribs.map { ($0.line, $0.outline.map(\.x).min()!, $0.outline.map(\.x).max()!) }
+            }
+            for degrees in stride(from: 0.0, to: 180, by: 15) {
+                let way = SIMD2(cos(degrees * .pi / 180), sin(degrees * .pi / 180))
+                for i in region.nodes where i % 7 == 0 {
+                    // From here both ways, until it is over something or past the outline, where the walls hold it.
+                    let p = s.map.point(s.map.nodes[Int(i)]), z = s.map.nodes[Int(i)].z
+                    func free(_ side: Double) -> Double {
+                        var t = 0.0
+                        while t < 40 {
+                            let q = p + way * side * t
+                            // Within a line of what holds the edge it lies on that.
+                            guard let n = s.map.node(at: q, z: z), Int(s.map.nodes[n].region) == r, s.map.nodes[n].reach > 0.8 else { break }
+                            if plates.contains(where: { line, from, to in
+                                let u = simd_dot(q, line.along)
+                                return u > from - 0.2 && u < to + 0.2 && abs(simd_dot(q, line.across) - line.offset) < 0.6
+                            }) { break }
+                            t += 0.25
+                        }
+                        return t
+                    }
+                    longest = max(longest, free(1) + free(-1))
+                }
+            }
+        }
+        return longest
+    }
+
+    /// The slicer may bridge a round or a square overhang any way: none of them leaves a line in the air.
+    @Test func holdsARoundOrSquareOverhangWhateverTheLines() throws {
+        let hub = try Shape.cylinder(base: .xy, radius: 7, height: 20)
+        let disc = try Supported(hub.fused(with: Shape.cylinder(base: Plane(origin: Vec3(0, 0, 8), normal: .unitZ, xDir: .unitX), radius: 22, height: 6)))
+        #expect(disc.warnings.isEmpty && longestSpan(disc) < 8 * 1.6, "\(longestSpan(disc))")
+        try disc.verify(tolerance: 0.02)
+        let top = try Supported(Shape.cylinder(base: .xy, radius: 6, height: 22).fused(with: block(-22, -22, 20, 22, 22, 24)))
+        #expect(top.warnings.isEmpty && longestSpan(top) < 8 * 1.6, "\(longestSpan(top))")
+        // Beside the post a foot gets narrow, but only there.
+        #expect(top.plan.fins.allSatisfy { fin in fin.feet.contains { $0.width > 3 } && fin.feet.allSatisfy { $0.width > 1.2 } })
+        // Mirrored where the part is, and nowhere outside it.
+        #expect(top.plan.fins.allSatisfy { $0.from >= -22 - 1e-3 && $0.to <= 22 + 1e-3 })
+        try top.verify(tolerance: 0.02)
+    }
+
+    /// A lip all round an opening: each side is held, whichever way the row runs.
+    @Test func aLipAllRoundIsHeldOnEverySide() throws {
+        let s = try Supported(block(-25, -25, 0, 25, 25, 25).cut(by: block(-23, -23, 2, 23, 23, 22.5)).cut(by: block(-17, -17, 20, 17, 17, 30)))
+        #expect(s.warnings.isEmpty && s.report.openArea == 0)
+        #expect(longestSpan(s) < 8 * 1.6, "\(longestSpan(s))")
+        try s.verify()
+    }
+
+    /// A boss that starts in the air stands on a cross under its middle, also with a pilot hole there.
+    @Test(arguments: [0.0, 1.5]) func aHangingBossStandsOnACross(hole: Double) throws {
+        var part = try block(-20, -10, 15, 20, 10, 18).fused(with: block(-20, -10, 0, -17, 10, 16)).fused(with: block(17, -10, 0, 20, 10, 16))
+            .fused(with: Shape.cylinder(base: Plane(origin: Vec3(0, 0, 6), normal: .unitZ, xDir: .unitX), radius: 4, height: 10))
+        if hole > 0 { part = try part.cut(by: Shape.cylinder(base: Plane(origin: Vec3(0, 0, 5), normal: .unitZ, xDir: .unitX), radius: hole, height: 9)) }
+        let s = try Supported(part)
+        #expect(s.warnings.isEmpty && s.report.openArea == 0)
+        let r = try #require(s.map.regions.firstIndex { abs($0.lowest - 6) < 1e-6 }), fins = s.plan.fins.filter { $0.overhang == r }
+        #expect(fins.count == 2 && s.plan.pieces.contains { $0.fins.count == 2 && $0.ties.isEmpty })
+        #expect(fins.allSatisfy { abs($0.line.offset) < 0.1 && $0.to - $0.from > 7.9 })
+        try s.verify(tolerance: 0.02)
+    }
+
+    /// Fins under a part of an overhang don't make all of it carried: the rest is counted and pointed at.
+    @Test func saysWhatStillHangsFree() throws {
+        // Under the left half there is room to stand a fin, but not one with these gaps.
+        let part = try shelf(width: 100, depth: 19).fused(with: block(-50, -19, 0, 0, 1, 28.7))
+        let s = try Supported(part, [.gap: 0.4])
+        #expect(s.report.fins > 3 && s.report.unsupported.isEmpty)
+        #expect(s.report.openArea > 500 && s.report.openArea < 950, "\(s.report.openArea)")
+        #expect(s.warnings.contains { $0.contains("hangs free") })
+        #expect(s.report.bareSpots.contains { $0.reason == .tooFar && $0.point.x < 0 && abs($0.point.z - 30) < 1e-3 })
     }
 
     /// They do come out of an open side, from under a lid over the bed, and through a wide neck.

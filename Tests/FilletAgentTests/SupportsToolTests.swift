@@ -146,7 +146,7 @@ struct SupportsToolTests {
     @Test func refusesWhatTheStepCannotUse() async throws {
         let c = try await shelf()
         let far = try await c.call("supports", ["spacing": 99])
-        #expect(far.isError && far.text.contains("Spacing must be between 2 and 40 mm"))
+        #expect(far.isError && far.text.contains("“Spacing” must be between 2 and 40 mm"))
         let nobody = try await c.call("supports", ["bodies": "Nope"])
         #expect(nobody.isError && nobody.text.contains("No body named"))
         #expect(c.workspace.document.features.count == 2)
@@ -164,7 +164,7 @@ struct SupportsToolTests {
         let unknown = try await c.call("edit_feature", ["feature": "Fins", "changes": ["kind": ["tooth_size": 1]]])
         #expect(unknown.isError && unknown.text.contains("`tooth_size`") && unknown.text.contains("tooth_width"))
         let tooFar = try await c.call("edit_feature", ["feature": "Fins", "changes": ["kind": ["spacing": 99]]])
-        #expect(tooFar.isError && tooFar.text.contains("Spacing must be"))
+        #expect(tooFar.isError && tooFar.text.contains("“Spacing” must be"))
         #expect(c.workspace.document == doc)
         try await c.ok("edit_feature", ["feature": "Fins", "changes": ["name": "Legs", "suppressed": true]])
         #expect(c.workspace.document.features.last?.suppressed == true)

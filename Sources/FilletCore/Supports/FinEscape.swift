@@ -43,6 +43,11 @@ extension SupportPlanner {
         }
     }
 
+    /// Whether a fin by itself can't leave the part.
+    func isStuck(_ d: FinDraft) -> Bool {
+        !d.pieces.allSatisfy { max($0.low.x, $0.low.y) <= map.bed + 1e-6 } && trap(posts(d)) != nil
+    }
+
     private func isStuck(_ fins: [Int], _ traps: inout [Trap]) -> Bool {
         let plates = fins.flatMap { [drafts[$0]] + drafts[$0].ribs }
         // Down through the bed: nearly all of them.

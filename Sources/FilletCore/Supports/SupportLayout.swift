@@ -52,6 +52,21 @@ extension SupportPlanner {
         return candidates[tied[along.indices.max { along[$0] < along[$1] }!]]
     }
 
+    /// Whether the slicer may as well bridge an overhang across its fins as along them: a round or a square
+    /// outline leaves as many line ends in the air either way, and a tooth more or less decides.
+    func isAnyWay(_ region: OverhangMap.Region, along: SIMD2<Double>) -> Bool {
+        guard region.tilt < OverhangMap.level, !region.open.isEmpty else { return false }
+        func inTheAir(_ d: SIMD2<Double>) -> Double {
+            region.open.reduce(0) { $0 + abs(($1.b.x - $1.a.x) * d.y - ($1.b.y - $1.a.y) * d.x) }
+        }
+        let across = inTheAir(SIMD2(-along.y, along.x))
+        // The directions of its edges, as the slicer tries them.
+        return region.open.contains { e in
+            let d = simd_normalize(e.b - e.a)
+            return abs(simd_dot(d, along)) > 0.45 && inTheAir(d) <= across * 1.04 + 1
+        }
+    }
+
     /// Which way the edges run that hold an overhang, each point of them: only told apart along the
     /// map's own axes, which is enough for a tie.
     private func heldDirections(_ region: OverhangMap.Region) -> [SIMD2<Double>] {
@@ -223,7 +238,9 @@ extension SupportPlanner {
     /// flange that widens upwards) one point, so every fin runs down the slope. More of them further
     /// out, where they would stand too far apart. Nil for any other overhang.
     func star(_ region: OverhangMap.Region) -> [Row]? {
-        guard settings.direction == nil, region.tilt >= OverhangMap.level, Self.mainAxis(region.slopes).clarity < 0.6 else { return nil }
+        guard settings.direction == nil else { return nil }
+        if region.tilt < OverhangMap.level { return round(region).map { star(region, around: $0) } }
+        guard Self.mainAxis(region.slopes).clarity < 0.6 else { return nil }
         // The point all slopes point at best: each says which line it lies on.
         var m = simd_double2x2(0), b = SIMD2<Double>.zero, count = 0.0
         for i in region.nodes {
@@ -238,17 +255,36 @@ extension SupportPlanner {
         guard count > 0, abs(m.determinant) > 1e-3 * count * count else { return nil }
         var middle = m.inverse * b
         if let lowest = region.islands.min(by: { $0.z < $1.z }), simd_distance(SIMD2(p: lowest), middle) < settings.spacing { middle = SIMD2(p: lowest) }
-        var off = 0.0, farthest = 0.0
+        var off = 0.0
         for i in region.nodes {
             let n = map.nodes[Int(i)], g = map.columns.triangles[Int(n.triangle)].slope, steepness = simd_length(g), d = map.point(n) - middle
-            farthest = max(farthest, simd_length(d))
             guard steepness > OverhangMap.level, simd_length(d) > map.cell else { continue }
             let sine = (d.x * g.y - d.y * g.x) / (simd_length(d) * steepness)
             off += sine * sine
         }
         // 0.5 is no better than any point.
-        guard off / count < 0.12 else { return nil }
+        return off / count < 0.12 ? star(region, around: middle) : nil
+    }
 
+    /// The middle of a level overhang that is round: a wheel on its hub, a boss that hangs, the rim of a
+    /// jar. The slicer may bridge it any way, so its fins point outwards and have arms (see `addArms`).
+    private func round(_ region: OverhangMap.Region) -> SIMD2<Double>? {
+        let edges = region.open.filter { !$0.isRising }, length = edges.reduce(0) { $0 + $1.length }
+        guard length > 0 else { return nil }
+        // Of the outline; a hole in it, or the hub, has the same middle.
+        var low = SIMD2<Double>(repeating: .infinity), high = -low
+        for e in edges { low = simd_min(low, simd_min(e.a, e.b)); high = simd_max(high, simd_max(e.a, e.b)) }
+        let middle = (low + high) / 2
+        // All of it as far out, and all round.
+        var outer = edges.filter { simd_dot(($0.a + $0.b) / 2 - middle, $0.outward) > 0 }
+        if outer.isEmpty { outer = edges }
+        let away = outer.map { simd_distance(($0.a + $0.b) / 2, middle) }
+        guard let least = away.min(), let most = away.max(), most < least * 1.1, outer.reduce(0, { $0 + $1.length }) > 2 * .pi * most * 0.75 else { return nil }
+        return middle
+    }
+
+    private func star(_ region: OverhangMap.Region, around middle: SIMD2<Double>) -> [Row] {
+        let farthest = region.nodes.reduce(0) { max($0, simd_distance(map.point(map.nodes[Int($1)]), middle)) }
         var rows: [Row] = []
         func ray(_ turn: Double, from start: Double, isCore: Bool = false) {
             var along = SIMD2(cos(turn), sin(turn))
@@ -263,7 +299,11 @@ extension SupportPlanner {
         var rays = Int((outside / Double(1 << halvings)).rounded(.up))
         // Through the middle where the overhang has one, crossing there: a star stands by itself.
         // Elsewhere from where they have room beside each other.
-        let hasMiddle = region.nodes.contains { simd_distance(map.point(map.nodes[Int($0)]), middle) < map.cell * 2 }
+        let hasMiddle = region.nodes.contains { simd_distance(map.point(map.nodes[Int($0)]), middle) < max(map.cell * 2, Self.smallHole / 2 + map.cell) }
+        if hasMiddle, rays <= 4 {
+            // Straight through, both ways, also under a pilot hole.
+            return [SIMD2(1, 0), SIMD2(0, 1)].map { Row(line: FinLine(along: $0, offset: simd_dot(middle, SIMD2(-$0.y, $0.x))), isCore: true) }
+        }
         if hasMiddle {
             rays += rays % 2
             rows.append(Row(line: FinLine(along: SIMD2(1, 0), offset: middle.y), isCore: true))

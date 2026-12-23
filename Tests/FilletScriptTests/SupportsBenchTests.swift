@@ -27,7 +27,7 @@ struct SupportsBenchTests {
         design.features.append(step)
         let model = await ModelEvaluator(displayMeshes: false).evaluate(design)
         let report = try #require(model.supports[step.id])
-        #expect(report.unsupported.allSatisfy { $0.area < 4 }, "\(report.unsupported)")
+        #expect(report.openArea < 10, "\(report.openArea) mm² hangs free: \(report.bareSpots)")
         guard report.fins > 0 else { return }
         #expect(try #require(report.stiffness) >= 0.15)
         // Nor does a knock of 0.3 N at its top lift it off what it stands on.
@@ -35,5 +35,13 @@ struct SupportsBenchTests {
         let fins = try #require(model.body(BodyRef(step.id)))
         #expect(fins.shape.isValid && fins.shape.solidCount == report.pieces.count && report.pieces.count <= report.fins)
         #expect(MeshCheck.check(try fins.printMesh()).passes)
+        // They touch the part and nowhere run into it, however round it is.
+        var shared = 0.0
+        for body in model.bodies where !body.isSupport {
+            // The kernel throws when there is nothing in common; any other failure must not pass for that.
+            do { shared += try body.shape.common(with: fins.shape).volume } catch { #expect("\(error)".contains("do not overlap")) }
+        }
+        let contacts = report.teeth + report.footTeeth
+        #expect(shared <= 0.01 * Double(contacts), "\(shared) mm³ of the fins is inside the part, over \(contacts) contacts")
     }
 }

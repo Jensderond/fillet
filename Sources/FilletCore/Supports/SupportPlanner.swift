@@ -32,6 +32,8 @@ struct SupportPlanner {
     static let toeFlare = 0.3
     static let toeHeight = 3.2
     static let footHeight = 0.4
+    /// A fin goes on under a hole in the overhang up to this wide.
+    static let smallHole = 6.0
     /// Between two feet, and a foot and the part: nearer, a squashed first layer joins them.
     static let footGap = 0.8
     /// How far the contact points at a free end stay back from it. Right at the edge they can turn the
@@ -78,6 +80,14 @@ struct SupportPlanner {
             plan.overhangs[r].fallen = mine.filter(\.isDropped).compactMap { d in
                 let s = d.teeth.first ?? d.from, p = d.line.point(s)
                 return d.value(s, \.roof, min).map { (SIMD3(p.x, p.y, $0), d.isEnclosed) }
+            }
+            guard standing > 0 else { continue }
+            plan.overhangs[r].bare = bare(r)
+            // Another fin may do for one that fell, but not under a lowest point.
+            let props = props(r)
+            plan.overhangs[r].fallen.removeAll { fin in
+                !map.regions[r].islands.contains { simd_distance($0, fin.point) < 1.5 }
+                    && props.contains { distance(SIMD2(p: fin.point), $0.a, $0.b) < settings.spacing * Self.coverReach }
             }
         }
         // Numbered again without the ones left out.
@@ -164,12 +174,9 @@ struct SupportPlanner {
         addRibs(r, along: along)
         addEdgeRibs(r, along: along)
 
-        /// Beside the nearest ray of a star, so the two can be tied.
-        func heading(at p: SIMD3<Double>) -> SIMD2<Double> { isStar ? nearest(to: SIMD2(p: p))?.line.along ?? along : along }
-
         // Every lowest point on a tooth, then every corner of the outline near one.
         for island in region.islands where !drafts.contains(where: { $0.region == r && isUnder($0, island) }) {
-            addShort(r, along: heading(at: island), at: island, inset: [0])
+            addShort(r, along: heading(at: island, along, isStar: isStar), at: island, inset: [0])
         }
         let half = settings.thickness / 2
         var tried: [SIMD3<Double>] = []
@@ -179,10 +186,17 @@ struct SupportPlanner {
             if addTooth(near: corner, r) { continue }
             tried.append(corner)
             // Level with the edge first, then further in.
-            let along = heading(at: corner), inside = side(of: corner, region, SIMD2(-along.y, along.x))
+            let along = heading(at: corner, along, isStar: isStar), inside = side(of: corner, region, SIMD2(-along.y, along.x))
             addShort(r, along: along, at: corner, inset: [half, half + 0.4, half + 1, half + 2, half + 3].map { $0 * inside })
             if !isHeld(corner, r) { plan.overhangs[r].loose.append(corner) }
         }
+        patch(r, along: along, isStar: isStar)
+        if region.tilt < OverhangMap.level, isStar || isAnyWay(region, along: along) { addArms(r) }
+    }
+
+    /// The way a fin added at `p` runs: beside the nearest ray of a star, so the two can be tied.
+    func heading(at p: SIMD3<Double>, _ along: SIMD2<Double>, isStar: Bool) -> SIMD2<Double> {
+        isStar ? nearest(to: SIMD2(p: p))?.line.along ?? along : along
     }
 
     /// Lets `concurrentPerform` write each line's fins to a place of its own.

@@ -79,8 +79,13 @@ struct FinDraft: Sendable {
 struct FinToe: Hashable, Sendable {
     /// Middle, along the fin's line.
     var s: Double
-    /// Size across the fin: wider than the fin where there is level room, so it doesn't rock.
+    /// Size across the fin: wider than the fin where there is room, so it doesn't rock.
     var width: Double
+    /// What of it really touches, as (along the fin's line, to its left): on a slope only the upper edge.
+    var contact: (low: SIMD2<Double>, high: SIMD2<Double>)
+
+    static func == (a: FinToe, b: FinToe) -> Bool { a.s == b.s && a.width == b.width }
+    func hash(into hasher: inout Hasher) { hasher.combine(s); hasher.combine(width) }
 }
 
 /// Ties between two fins, one above another: each an arch that leans on both at 45°, so it prints

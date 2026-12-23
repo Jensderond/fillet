@@ -79,7 +79,8 @@ weakest place of the whole fin: one layer high and as small as the rule above al
 and runs up into the fin within 3 mm, so it breaks at the surface. A fin 36 mm high and 28 long breaks
 there at 1.1 N at its top and just above the toes at 2.2 N (calculated). Before the toes were made this
 way it broke above them at 0.9 N, and they stayed on the part. Low fins manage with toes no wider than
-themselves. On a slope a toe goes into the part a little, or only its upper edge would touch.
+themselves. No fin runs into the part: on a slope or in a bore a toe is level and touches with its highest
+edge only, and only that edge counts for how well it holds.
 
 ## Where fins go
 
@@ -102,7 +103,12 @@ read as one solid, without a boolean.
      stick out from the wall; a short, deep one gets fins along it; a bridge gets fins across it.
    - *Slopes and arches*: fins run down the slope, across the layers' edges.
    - *Round bellies, domes and brims* slope every way: fins stand in a star, with more rays further out.
-     In the middle they cross, and the cross stands by itself.
+     In the middle they cross, and the cross stands by itself. A level overhang with a round outline, like
+     a wheel on its hub, gets the same; a small one that hangs, like a screw boss, gets just the cross.
+   - *Round and square outlines* leave as many line ends in the air whichever way the slicer goes, so
+     nobody knows what it picks. There every fin has arms, small brackets to both sides about a spacing
+     apart that reach just past the middle to the next fin. No line in any direction is longer than 12 mm
+     then (checked every 15°).
    - A typed direction overrides all of this.
 4. **Place them.** The outermost fins stand flush under the free side edges, the rest divide the space
    between, never further apart than the spacing. Along a wall the first fin stands one spacing away. A
@@ -115,14 +121,22 @@ read as one solid, without a boolean.
 6. **Add ribs** where the slicer's outer walls run along the fins instead of across: at round corners, the
    ends of a belly, a strip along a wall too narrow for a fin across it. A rib sticks out from a fin like
    a shelf bracket. An edge that ends at a wall within 1.2 times the spacing needs none.
+   Ribs also go under anything a fin still doesn't reach, see *What is really carried*.
 7. **Steady them**, see above.
 8. **Leave out what can't come out again.** A piece is moved about as it stands, leaning over by up to
    35°, until it is clear of the part or can go straight up or down. When it can't, like in a closed box,
    a pocket with a small mouth or a jar with a narrow neck, it isn't made and the step says so. Turning
-   isn't tried, and an opening under 3 mm counts as closed.
+   isn't tried, and an opening under 3 mm counts as closed. A fin that is only too long for the opening
+   over it, like under the rim of a tray, is made in two or more.
+
+**What is really carried.** An overhang with fins isn't carried all over. In the end Fillet measures it: a
+place counts when it is within 0.75 times the spacing of a fin, a rib or an edge that holds, and the free
+outline may hang for 1.3 times the spacing. What is left is in the report (`bareArea`, `bareSpots`), in the
+step's warning with its area and place, and in the print check as an overhang. Layers of a slope steeper
+than 25° carry each other and don't count.
 
 **When not to use fins.** Under a figure like the frog, round all over and high above the bed, they make a
-fence of sixty sticks. Bambu's own tree supports carry it with 23 g and 95 minutes, fins take 29 g and 121 minutes.
+fence of fifty sticks. Bambu's own tree supports carry it with 23 g and 95 minutes, fins take 32 g and 113 minutes.
 From 30 fins, more than half of the area they carry being round, the step says so.
 
 ## Why the fins are a body of their own

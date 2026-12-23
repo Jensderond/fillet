@@ -19,7 +19,7 @@ extension Report {
         var out: [String: JSONValue] = [
             "fins": .number(Double(report.fins)), "teeth": .number(Double(report.teeth)),
             "tallest_mm": .rounded(report.tallest, 1), "carried_area_mm2": .rounded(area(carried), 1),
-            "unsupported_area_mm2": .rounded(area(report.unsupported), 1),
+            "unsupported_area_mm2": .rounded(report.openArea, 1),
         ]
         guard listing else { return .object(out) }
         if report.footTeeth > 0 { out["foot_teeth"] = .number(Double(report.footTeeth)) }

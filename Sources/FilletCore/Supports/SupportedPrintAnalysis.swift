@@ -27,6 +27,8 @@ extension EvaluatedModel {
                 return k
             }
         }
+        /// Triangles of overhangs that hang free for a part, with their area and how far off that part is.
+        var partly: [SupportsReport.Region: [(triangle: MeshTriangle, area: Double, away: Double)]] = [:]
         let all = analysis.overhangTriangles
         analysis.overhangTriangles = []
         analysis.overhangArea = 0
@@ -40,8 +42,14 @@ extension EvaluatedModel {
             for step in known[t.mesh] {
                 if step.isChecked, lean <= step.report.angle + 0.01 { isSettled = true }
                 // A face can have several overhangs: the nearest one is this triangle's.
-                switch step.regions[face]?.min(by: { $0.center.distance(to: middle) < $1.center.distance(to: middle) })?.outcome {
-                case .carried: isCarried = true
+                let region = step.regions[face]?.min { $0.center.distance(to: middle) < $1.center.distance(to: middle) }
+                switch region?.outcome {
+                case .carried:
+                    isCarried = true
+                    if let region, region.bareArea > 0 {
+                        let away = step.report.bareSpots.reduce(.infinity) { $1.reason == .tooFar ? min($0, $1.point.distance(to: middle)) : $0 }
+                        partly[region, default: []].append((t, length / 2, away))
+                    }
                 case .leftOut(let reason): isSettled = isSettled || reason.printsWithout
                 // Not in the air then: buried in another body, or resting on one.
                 case nil: isSettled = isSettled || step.isChecked
@@ -54,6 +62,20 @@ extension EvaluatedModel {
                 analysis.overhangTriangles.append(t)
                 analysis.overhangArea += length / 2
             }
+        }
+        // The area that hangs free is known, not its outline: a flat overhang can be two big triangles. The
+        // ones nearest to it stand for it.
+        for (region, triangles) in partly {
+            var open: Set<MeshTriangle> = [], area = 0.0
+            for t in triangles.sorted(by: { $0.away < $1.away }) where area < region.bareArea {
+                open.insert(t.triangle)
+                area += t.area
+            }
+            analysis.carriedTriangles.removeAll(where: open.contains)
+            analysis.overhangTriangles += open.sorted { ($0.mesh, $0.triangle) < ($1.mesh, $1.triangle) }
+            let free = min(region.bareArea, triangles.reduce(0) { $0 + $1.area })
+            analysis.carriedArea -= free
+            analysis.overhangArea += free
         }
         return analysis
     }

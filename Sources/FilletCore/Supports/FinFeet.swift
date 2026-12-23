@@ -128,7 +128,10 @@ extension SupportPlanner {
             while k < places.count {
                 var width = widths[k], end = k + 1
                 guard width > half + 0.2 else { k += 1; continue }
-                while end < places.count, widths[end] > width * 0.75 { width = min(width, widths[end]); end += 1 }
+                while end < places.count, widths[end] > max(widths[k] * 0.75, half + 0.2), widths[end] < widths[k] * 1.33 {
+                    width = min(width, widths[end])
+                    end += 1
+                }
                 feet.append(strip(from: places[k].from, to: places[end - 1].to, right: -width, left: width))
                 k = end
             }
@@ -215,7 +218,10 @@ extension SupportPlanner {
             }
         }
         let part = group.fins.flatMap { k in
-            drafts[k].toes.map { toe -> Plate in (drafts[k].line.point(toe.s), drafts[k].line.along, settings.toothWidth, toe.width) }
+            drafts[k].toes.map { toe -> Plate in
+                let line = drafts[k].line, middle = (toe.contact.low + toe.contact.high) / 2, size = toe.contact.high - toe.contact.low
+                return (line.point(middle.x) + line.across * middle.y, line.along, size.x, size.y)
+            }
         }
         return max(Self.sectionModulus(bed) * Self.bedGrip, Self.sectionModulus(part) * Self.toeGrip) / (Self.knock * max(top - bottom, 1e-9))
     }
@@ -268,12 +274,15 @@ extension SupportPlanner {
                     guard floors.count == 3, lows.count == 3 else { return false }
                     return floors.max()! - floors.min()! <= settings.toothWidth * tan(50 * .pi / 180)
                         && zip(lows, floors).allSatisfy { $0 - $1 <= settings.gap + 0.8 }
-                }.map { FinToe(s: $0, width: width > settings.thickness && hasRoom(d, $0, width) ? width : settings.thickness) }
+                }.compactMap { s in (width > settings.thickness ? toe(d, s, width) : nil) ?? toe(d, s, settings.thickness) }
             }
         }
         // Few and as small as hold it, so they leave little to see: wider before more. And weaker than the
         // fin right above them, or that breaks and leaves them on the part.
-        func section(_ row: [FinToe]) -> Double { row.reduce(0) { $0 + settings.toothWidth * $1.width * $1.width / 6 } }
+        func section(_ row: [FinToe]) -> Double { row.reduce(0) { sum, toe in
+            let size = toe.contact.high - toe.contact.low
+            return sum + size.x * size.y * size.y / 6
+        } }
         let needed = Self.knock * (d.top - d.bottom) / Self.toeGrip, most = 0.75 * (d.to - d.from) * settings.thickness * settings.thickness / 6
         let few = rows(Self.toeSpacing, settings.thickness)
         if section(few) >= needed || d.pieces.contains(where: { $0.low.x <= map.bed && $0.to - $0.from > 1e-3 }) { return few }
@@ -285,47 +294,56 @@ extension SupportPlanner {
     }
 
     mutating func widenToes(_ k: Int) {
-        for i in drafts[k].toes.indices where drafts[k].toes[i].width < Self.toeWidth && hasRoom(drafts[k], drafts[k].toes[i].s, Self.toeWidth) {
-            drafts[k].toes[i].width = Self.toeWidth
+        for i in drafts[k].toes.indices where drafts[k].toes[i].width < Self.toeWidth {
+            if let wide = toe(drafts[k], drafts[k].toes[i].s, Self.toeWidth) { drafts[k].toes[i] = wide }
         }
     }
 
-    /// Whether a toe `width` wide has ground under all of it at `s`, and nothing beside it.
-    private func hasRoom(_ d: FinDraft, _ s: Double, _ width: Double) -> Bool {
-        guard let ground = ground(d, s, width) else { return false }
-        let half = settings.toothWidth / 2, reach = width / 2 + Self.toeFlare + settings.sideGap
-        return [-reach, reach].allSatisfy { t in
-            [s - half, s + half].allSatisfy { s in
-                map.columns.freeStretches(at: d.line.point(s) + d.line.across * t).contains {
-                    // Level or going down beside it: rising ground would run into the flare.
-                    ($0.floor?.z ?? -.infinity) <= ground.upperBound + 0.05 && ($0.ceiling?.z ?? .infinity) > ground.upperBound + Self.toeHeight + settings.gap
+    /// A toe `width` wide at `s`; nil where there is no ground under all of it, or something beside it.
+    private func toe(_ d: FinDraft, _ s: Double, _ width: Double) -> FinToe? {
+        guard let ground = ground(d, s, width) else { return nil }
+        if width > settings.thickness {
+            let half = settings.toothWidth / 2, reach = width / 2 + Self.toeFlare + settings.sideGap
+            let hasRoom = [-reach, reach].allSatisfy { t in
+                [s - half, s + half].allSatisfy { s in
+                    map.columns.freeStretches(at: d.line.point(s) + d.line.across * t).contains {
+                        // Level or going down beside it: rising ground would run into the flare.
+                        ($0.floor?.z ?? -.infinity) <= ground.top + 0.05 && ($0.ceiling?.z ?? .infinity) > ground.top + Self.toeHeight + settings.gap
+                    }
                 }
             }
+            guard hasRoom else { return nil }
         }
+        return FinToe(s: s, width: width, contact: ground.contact)
     }
 
-    /// The lowest and highest place under a toe; nil where it isn't one surface, or too steep to stand on.
-    private func ground(_ d: FinDraft, _ s: Double, _ width: Double) -> ClosedRange<Double>? {
-        let half = settings.toothWidth / 2, middle = d.nearest(\.floor, from: s - half, to: s + half, sign: -1), steep = (width + 2 * half) / 2
-        var low = middle, high = middle
-        for t in [-width / 2, 0, width / 2] {
-            for s in [s - half, s, s + half] {
-                guard let floor = map.columns.freeStretches(at: d.line.point(s) + d.line.across * t).compactMap(\.floor?.z).min(by: { abs($0 - middle) < abs($1 - middle) }),
+    /// The highest place under a toe, which it stands on, and what else of it is so near that the first
+    /// layer sticks to it; nil where it isn't one surface, or too steep to stand on.
+    private func ground(_ d: FinDraft, _ s: Double, _ width: Double) -> (top: Double, contact: (low: SIMD2<Double>, high: SIMD2<Double>))? {
+        let half = settings.toothWidth / 2, middle = d.nearest(\.floor, from: s - half, to: s + half, sign: -1), steep = (width / 2 + half) * tan(50 * .pi / 180)
+        let n = 5, cell = SIMD2(2 * half, width) / Double(n), corner = SIMD2(s - half, -width / 2)
+        var heights: [(at: SIMD2<Double>, z: Double)] = []
+        for i in 0..<n {
+            for j in 0..<n {
+                // From edge to edge, a hair inside: a fin can be flush with what it stands on.
+                let at = corner + SIMD2(Double(i), Double(j)) * cell, size = SIMD2(2 * half, width) - 0.06
+                let p = corner + 0.03 + SIMD2(Double(i), Double(j)) / Double(n - 1) * size
+                guard let floor = map.columns.freeStretches(at: d.line.point(p.x) + d.line.across * p.y).compactMap(\.floor?.z).min(by: { abs($0 - middle) < abs($1 - middle) }),
                       abs(floor - middle) < steep else { return nil }
-                low = min(low, floor)
-                high = max(high, floor)
+                heights.append((at, floor))
             }
         }
-        return low...high
+        let top = heights.reduce(-.infinity) { max($0, $1.z) }
+        let touching = heights.filter { $0.z >= top - settings.gap / 2 }.map(\.at)
+        return (top, (touching.reduce(SIMD2(repeating: .infinity), simd_min), touching.reduce(SIMD2(repeating: -.infinity), simd_max) + cell))
     }
 
     /// The block around a wide toe. Its narrowest place is the contact, one layer high; from there it
     /// flares out and runs up into the fin, so the fin breaks off at the part's surface, not above it.
-    /// On a slope it goes down into the part, or only its upper edge would touch.
     private func block(_ d: FinDraft, _ toe: FinToe) -> SupportPlan.Foot? {
         guard toe.width > settings.thickness, let ground = ground(d, toe.s, toe.width) else { return nil }
         let half = settings.toothWidth / 2, w = toe.width / 2, t = settings.thickness / 2
-        let z = ground.lowerBound, neck = ground.upperBound + settings.gap, wide = w + Self.toeFlare, top = ground.upperBound + Self.toeHeight
+        let z = ground.top, neck = z + settings.gap, wide = w + Self.toeFlare, top = z + Self.toeHeight
         return SupportPlan.Foot(from: toe.s - half, to: toe.s + half, outline: [
             SIMD2(-w, z), SIMD2(w, z), SIMD2(w, neck), SIMD2(wide, neck + Self.toeFlare), SIMD2(t, top),
             SIMD2(-t, top), SIMD2(-wide, neck + Self.toeFlare), SIMD2(-w, neck),

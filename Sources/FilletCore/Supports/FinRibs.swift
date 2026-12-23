@@ -104,11 +104,16 @@ extension SupportPlanner {
                     // As far as leaves a spacing to what holds the edge, or to its open end.
                     addRib(to: fin.fin, at: s * u, side: way * u, reach: min(held ? gap - settings.spacing * 0.8 : gap, 2.5 * settings.spacing))
                 }
-                // Between two fins with something in between that keeps a third one out: from both.
+                // Between two fins with something in between that keeps a third one out: from both, side
+                // by side as far in as the lines there have nothing halfway either.
                 for (a, b) in zip(mine, mine.dropFirst()) where b.t - a.t > settings.spacing * 1.3 {
-                    for (fin, way) in [(a.fin, 1.0), (b.fin, -1.0)] {
-                        let u = simd_dot(drafts[fin].line.along, along).rounded()
-                        addRib(to: fin, at: s * u, side: way * u, reach: (b.t - a.t - settings.spacing * 0.8) / 2)
+                    for k in 0..<3 {
+                        let s = s - side * settings.thickness * Double(k)
+                        guard map.region(at: along * s + across * ((a.t + b.t) / 2), z: roof(a.fin, s)) == r else { break }
+                        for (fin, way) in [(a.fin, 1.0), (b.fin, -1.0)] {
+                            let u = simd_dot(drafts[fin].line.along, along).rounded()
+                            addRib(to: fin, at: s * u, side: way * u, reach: (b.t - a.t - settings.spacing * 0.8) / 2)
+                        }
                     }
                 }
             }
@@ -163,6 +168,31 @@ extension SupportPlanner {
         let level = pieces.filter(\.isLevel).reduce(0) { $0 + $1.to - $1.from }
         if level > settings.toothSpacing { rib.teeth = topTeeth(rib, isHeldAtStart: true, isHeldAtEnd: false, islands: []) }
         drafts[k].ribs.append(rib)
+    }
+
+    /// Adds arms to both sides of every fin, about a spacing apart and just past the middle between two
+    /// fins: whichever way the slicer lays its lines, none runs along a fin with nothing below it. The
+    /// arms of two neighbours take turns, so each fin still comes off by itself.
+    mutating func addArms(_ r: Int) {
+        let mine = drafts.indices.filter { drafts[$0].region == r }, half = settings.thickness / 2
+        for k in mine {
+            let d = drafts[k], under = d.wanted, length = under.upperBound - under.lowerBound
+            guard length > 2 else { continue }
+            let count = max(1, Int((length / settings.spacing).rounded(.up)))
+            for i in 0..<count {
+                for (side, place) in [(1.0, 0.25), (-1.0, 0.75)] {
+                    let s = under.lowerBound + length * (Double(i) + place) / Double(count), root = d.line.point(s), out = d.line.across * side
+                    // How far off the next fin on that side is.
+                    let next = mine.filter { $0 != k }.compactMap { j -> Double? in
+                        let o = drafts[j], away = simd_dot(o.line.across, out)
+                        guard abs(away) > 0.3 else { return nil }
+                        let t = (o.line.offset - simd_dot(root, o.line.across)) / away, p = simd_dot(root + out * t, o.line.along)
+                        return t > half && p > o.from - 1 && p < o.to + 1 ? t : nil
+                    }.min() ?? .infinity
+                    addRib(to: k, at: s, side: side, reach: next < settings.spacing * 1.5 ? next / 2 + half : settings.spacing)
+                }
+            }
+        }
     }
 
     // MARK: Strips

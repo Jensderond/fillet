@@ -34,7 +34,8 @@ struct SupportsFrogTests {
             // Not with the kernel: its booleans of these B-splines and planes aren't to be trusted.
             let map = engine.overhangs(of: bodies, step, picked: nil, angle: settings.angle)
             let plan = SupportPlanner.plan(map, settings)
-            for c in plan.collisions { print("FROG collision", c) }
+            for (r, o) in plan.overhangs.enumerated() { for b in o.bare { print("FROG bare", r, b.isEdge ? "edge" : "surface", b.point, b.area) } }
+    for c in plan.collisions { print("FROG collision", c) }
             #expect(plan.collisions.isEmpty)
             var worst = Double.infinity
             for fin in plan.fins {
@@ -100,6 +101,7 @@ func dumpSupportsPlan() async throws {
     }
     for p in plan.pieces where p.fins.count > 1 || p.stiffness < 0.3 || p.hold < 1.5 { print("FROG piece", p.fins.map { "\(plan.fins[$0].line.offset)" }, "ties", p.ties.count, "k", p.stiffness, "hold", p.hold) }
     for w in model.stepWarnings.values.flatMap(\.self) { print("FROG warning", w) }
+    for (r, o) in plan.overhangs.enumerated() { for b in o.bare { print("FROG bare", r, b.isEdge ? "edge" : "surface", b.point, b.area) } }
     for c in plan.collisions { print("FROG collision", c) }
     for f in plan.fins.sorted(by: { ($0.overhang, $0.line.offset) < ($1.overhang, $1.line.offset) }) {
         print(String(format: "FROG fin %d dir %.1f off %.2f  s %.2f…%.2f z %.2f…%.2f", f.overhang, atan2(f.line.along.y, f.line.along.x) * 180 / .pi, f.line.offset, f.from, f.to, f.bottom, f.top),

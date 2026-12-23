@@ -390,10 +390,10 @@ extern "C" FKShape *fk_boolean_tools(const FKShape *a, const FKShape *const *too
   return booleanOf(a, tools, count, op);
 }
 
-extern "C" FKShape *fk_join_prisms(const FKShape *const *shapes, int32_t count, bool touching) {
+extern "C" FKShape *fk_join_prisms(const FKShape *const *shapes, int32_t count, bool touching, bool tidy) {
   return guarded("Join", (FKShape *)nullptr, [&] {
     if (count < 1 || !shapes) fail("No prisms were given");
-    if (count == 1) return wrapFinished(shapeOf(shapes[0]));
+    if (count == 1) return wrapFinished(tidy ? unify(shapeOf(shapes[0])) : shapeOf(shapes[0]));
     ShapeList args, tools;
     args.Append(shapeOf(shapes[0]));
     for (int32_t i = 1; i < count; i++) tools.Append(shapeOf(shapes[i]));
@@ -408,7 +408,7 @@ extern "C" FKShape *fk_join_prisms(const FKShape *const *shapes, int32_t count, 
     fuse.Build();
     if (!fuse.IsDone() || fuse.HasErrors() || countOf(fuse.Shape(), TopAbs_SOLID) != 1)
       fail("Join failed: the prisms could not be combined");
-    return wrapFinished(fuse.Shape());
+    return wrapFinished(tidy ? unify(fuse.Shape()) : fuse.Shape());
   });
 }
 

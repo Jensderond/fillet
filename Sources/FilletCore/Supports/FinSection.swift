@@ -237,11 +237,14 @@ struct FinSection: Sendable {
         // Except the lowest points, where the overhang turns the sharpest.
         let tips = map.regions[region].islands.map { simd_dot(SIMD2(p: $0), along) }
         var turns = [from], isTip = [true]
+        /// The last corner passed over after each turn.
+        var passed: [Double?] = [nil]
         for b in breaks.dropFirst() where b - turns[turns.count - 1] > 1e-6 {
             let isHere = b == to || tips.contains { abs($0 - b) < 1e-6 }
-            guard isHere || b - turns[turns.count - 1] > finest else { continue }
+            guard isHere || b - turns[turns.count - 1] > finest else { passed[passed.count - 1] = b; continue }
             turns.append(b)
             isTip.append(isHere)
+            passed.append(nil)
         }
 
         func before(_ i: Int) -> Place { place(turns[i], turns[i] - min(1e-5, (turns[i] - turns[i - 1]) / 4)) }
@@ -253,7 +256,15 @@ struct FinSection: Sendable {
         }
         /// Adds the cells from one turn to another, whose places just inside are known.
         func fill(_ i: Int, _ j: Int, _ start: Place, _ end: Place) {
-            guard j > i + 1 else { cells.append(Cell(start: start, end: end)); return }
+            guard j > i + 1 else {
+                // A wall that ends at a corner passed over would block the whole cell.
+                if let b = passed[i], (start.wanted == nil) != (end.wanted == nil) || start.rooms.count != end.rooms.count {
+                    cells += [Cell(start: start, end: place(b, b - 1e-6)), Cell(start: place(b, b + 1e-6), end: end)]
+                } else {
+                    cells.append(Cell(start: start, end: end))
+                }
+                return
+            }
             // Halfway, or at a lowest point.
             let tip = isTip[(i + 1)..<j].firstIndex(of: true), m = tip ?? (i + j) / 2, middle = after(m)
             if tip == nil, turns[j] - turns[i] <= Self.longestRun, Self.isStraight(start, middle, end) { cells.append(Cell(start: start, end: end)); return }

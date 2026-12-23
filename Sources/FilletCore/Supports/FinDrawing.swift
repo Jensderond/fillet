@@ -76,10 +76,9 @@ extension SupportPlanner {
             let a = max(t - half, d.from), b = min(t + half, d.to)
             guard a >= s - 1e-9 else { continue }
             add(s, a, plain)
-            // A tooth is as high as the surface is nearest, and no higher: level under a slope, where only
-            // its upper edge touches, and not up the side of a horn or into a hole. A toe carries the fin,
-            // so down a slope it goes into the part to touch with all of itself.
-            add(a, b, plain, atLeast: d.nearest(surface, from: a, to: b, sign: 1))
+            // As high as the surface is nearest, and no higher: level under a slope, where only its upper
+            // edge touches, and not up the side of a horn or into a hole. A toe on a slope likewise.
+            add(a, b, plain, atLeast: d.nearest(surface, from: a, to: b, sign: sign))
             s = b
         }
         add(s, d.to, plain)
