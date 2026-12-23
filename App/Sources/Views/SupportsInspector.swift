@@ -63,11 +63,12 @@ struct SupportsInspector: View {
             .buttonStyle(SecondaryButtonStyle())
         }
         Hint("The fins print with the part, so slice it with the slicer's own supports off.", symbol: "printer")
-        if report?.hasTiedFins == true {
+        let ways = session.waysOff(session.editing?.feature)
+        if ways.tied {
             Hint("Tall fins are tied together. Start with the outer one: pull its foot outward until its ties let go.", symbol: "arrow.left.to.line")
         }
-        if report?.hasTiedFins != true || report?.hasLooseFins == true {
-            Hint("After printing, rock \(report?.hasTiedFins == true ? "the other fins" : "each fin") sideways until \(report?.hasTiedFins == true ? "their" : "its") teeth let go.",
+        if ways.loose {
+            Hint("After printing, rock \(ways.tied ? "the other fins" : "each fin") sideways until \(ways.tied ? "their" : "its") teeth let go.",
                  symbol: "arrow.left.and.right")
         }
     }

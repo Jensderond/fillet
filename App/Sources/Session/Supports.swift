@@ -28,6 +28,12 @@ private enum SupportedFaceCache {
                       targets: Set<PickTarget>, outlines: [EdgeHighlight])?
 }
 
+/// How a step's fins come off, kept while they stay the same: the inspector asks at every change.
+@MainActor
+private enum WaysOffCache {
+    static var last: (shape: Shape, ways: (tied: Bool, loose: Bool))?
+}
+
 /// Snap-off supports: fins under the overhangs Fillet finds, or under picked faces.
 extension DesignSession {
     /// Fins under the picked faces that lean out. With none of those picked, Fillet finds the
@@ -69,6 +75,16 @@ extension DesignSession {
 
     /// What a Supports step found and made; nil until its first recompute, and when it failed.
     func supportsReport(_ id: UUID?) -> SupportsReport? { id.flatMap { model.supports[$0] } }
+
+    /// How a Supports step's fins come off (see ``SupportsReport/waysOff(in:)``).
+    func waysOff(_ step: UUID?) -> (tied: Bool, loose: Bool) {
+        guard let step, let report = supportsReport(step), let shape = model.body(BodyRef(step))?.shape, let mesh = model.meshes[BodyRef(step)]
+        else { return (false, false) }
+        if let last = WaysOffCache.last, last.shape === shape { return last.ways }
+        let ways = report.waysOff(in: mesh)
+        WaysOffCache.last = (shape, ways)
+        return ways
+    }
 
     /// The Supports step whose fins are picked (a face or edge of them, or the whole body).
     var selectedSupportsStep: Feature? {
@@ -237,9 +253,28 @@ extension SupportsReport {
         return volume / 1000 * Material.pla.density
     }
 
-    /// Fins too thin to stand alone are tied to the ones beside them, and come off differently.
-    var hasTiedFins: Bool { pieces.contains { $0.fins > 1 } }
-    var hasLooseFins: Bool { pieces.contains { $0.fins == 1 } }
+    /// How the fins come off. Ones too thin to stand alone are tied to the fins beside them and are
+    /// pulled off one by one; a single fin, or a cross of them, is rocked loose.
+    /// - Parameter mesh: the fins' body.
+    func waysOff(in mesh: Mesh) -> (tied: Bool, loose: Bool) {
+        let several = pieces.indices.filter { pieces[$0].fins > 1 }
+        guard !several.isEmpty else { return (false, !pieces.isEmpty) }
+        // Tied fins stand side by side, so most of their walls face one way, also with arms on them (0.4
+        // and up on the bench parts); in a cross they face every way (0). Angles count double: a wall's
+        // two sides face opposite ways.
+        var facing: [Int: (sum: SIMD2<Double>, area: Double)] = [:]
+        for (t, face) in mesh.triangleFaces.enumerated() {
+            guard let k = several.first(where: { pieces[$0].faces.contains(Int(face)) }) else { continue }
+            let p = (0..<3).map { SIMD3<Double>(mesh.positions[Int(mesh.indices[3 * t + $0])]) }
+            let n = simd_cross(p[1] - p[0], p[2] - p[0]), across = SIMD2(n.x, n.y), length = simd_length(across)
+            guard length > 1e-9, abs(n.z) < 0.2 * length else { continue }
+            let a = across / length
+            facing[k, default: (.zero, 0)].sum += SIMD2(a.x * a.x - a.y * a.y, 2 * a.x * a.y) * length
+            facing[k, default: (.zero, 0)].area += length
+        }
+        let tied = facing.values.count { simd_length($0.sum) > $0.area / 4 }
+        return (tied > 0, tied < pieces.count)
+    }
 
     /// "9 fins".
     var finCount: String { "\(fins) \(fins == 1 ? "fin" : "fins")" }
