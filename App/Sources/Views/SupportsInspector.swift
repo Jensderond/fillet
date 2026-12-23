@@ -20,10 +20,17 @@ struct SupportsInspector: View {
     var body: some View {
         let s = supports
         let updating = session.isEditedSupportsUpdating
-        // A failed step says why in the header; there is nothing to sum up then.
-        if session.editing.map({ session.model.error(for: $0.feature) == nil }) ?? true {
-            SupportsSummary(report: session.supportsReport(session.editing?.feature), picked: !s.faces.isEmpty,
-                            angle: angle(s), updating: updating)
+        let report = session.supportsReport(session.editing?.feature)
+        // Behind the header's warning about it, as it is the way out.
+        if let changed = session.stepSupportsShouldFollow {
+            Button { session.moveSupports(behind: changed.id) } label: {
+                Label("Move behind \(changed.name)", systemImage: "arrow.right.to.line").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(SecondaryButtonStyle())
+        }
+        // A step that failed or found nothing says so in the header; there is nothing to sum up then.
+        if updating || report?.regions.isEmpty == false {
+            SupportsSummary(report: report, updating: updating)
                 .onScrollVisibilityChange(threshold: 0.3) { showsSummary = $0 }
         }
         overhangs(s)
@@ -39,8 +46,9 @@ struct SupportsInspector: View {
                 UpdatingBadge(what: "supports", shown: updating && !showsSummary && changed == section)
                     .padding(.top, Theme.Space.s)
             }
+            if section == .snappingOff { FinDrawing() }
             ForEach(section.values) { value in
-                if value.defaultValue == nil { automatic(value, s, in: section) } else { field(value, s, in: section) }
+                if value.defaultValue == nil { automatic(value, s, report, in: section) } else { field(value, s, in: section) }
             }
         }
         if s != Supports(bodies: s.bodies, faces: s.faces) {
@@ -52,8 +60,6 @@ struct SupportsInspector: View {
         Hint("The fins print with the part, so slice it with the slicer's own supports off.", symbol: "printer")
         Hint("After printing, rock each fin sideways until its teeth let go.", symbol: "arrow.left.and.right")
     }
-
-    private func angle(_ s: Supports) -> Double { (try? ev.angleDegrees(s.angle)) ?? DesignSession.supportsAngle }
 
     // MARK: Overhangs
 
@@ -68,13 +74,14 @@ struct SupportsInspector: View {
         }
         if s.faces.isEmpty {
             let report = session.supportsReport(session.editing?.feature)
-            let found = report?.needingFins ?? 0
+            // The ones that got fins, as in the summary: what is wrong with others is in the header.
+            let held = report?.carried ?? 0
             // Started on some of the bodies: say so, with a way to take the rest along.
             let names = s.bodies.compactMap { session.model.body($0)?.name }
-            SelectionCount(count: found, noun: "overhang", plural: "overhangs",
+            SelectionCount(count: held, noun: "overhang", plural: "overhangs",
                            hint: names.isEmpty ? "\(Theme.Copy.pick) faces to add or drop them." : "On \(names.formatted(.list(type: .and))) only.",
                            title: report == nil && session.isEditedSupportsUpdating ? "Every overhang"
-                               : "\(found == 0 ? "No" : "\(found)") \(found == 1 ? "overhang" : "overhangs") found",
+                               : "\(held == 0 ? "No" : "\(held)") \(held == 1 ? "overhang" : "overhangs") held up",
                            clearTitle: "All bodies",
                            clear: names.isEmpty ? nil : { var x = s; x.bodies = []; set(x) })
         } else {
@@ -86,20 +93,22 @@ struct SupportsInspector: View {
 
     // MARK: Values
 
-    /// A value Fillet chooses until one is typed.
-    @ViewBuilder private func automatic(_ value: SupportsValue, _ s: Supports, in section: SupportsSection) -> some View {
+    /// A value Fillet chooses until one is typed, with what it chose.
+    @ViewBuilder private func automatic(_ value: SupportsValue, _ s: Supports, _ report: SupportsReport?, in section: SupportsSection) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
             Labeled(value.name) {
                 ThemeSegmented(value.name, selection: s[value] != nil,
                                options: [(false, "Automatic"), (true, value.kind == .angle ? "Angle" : "Width")]) { typed in
                     changed = section
                     var x = s
-                    x[value] = typed ? Expr(value.typedStart) : nil
+                    // Typing starts from what Fillet chose, so nothing jumps.
+                    x[value] = typed ? Expr(value.chosen(in: report)?.start ?? value.typedStart) : nil
                     set(x)
                 }
             }
             if s[value] == nil {
-                Text(value.automaticHelp).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                Text(value.automaticText(in: report))
+                    .font(Theme.caption.monospacedDigit()).foregroundStyle(Theme.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 field(value, s, in: section, label: value.kind == .angle ? "Angle" : "Width")
@@ -166,16 +175,36 @@ private extension SupportsValue {
         }
     }
 
-    /// What Fillet goes by while the value is automatic.
-    var automaticHelp: String {
-        switch self {
-        case .direction: "Across the lines the slicer lays, chosen per overhang."
-        case .foot: "Wider under taller fins."
+    /// What Fillet chose while the value is automatic, and what it goes by: "90°, across the lines
+    /// the slicer lays".
+    func automaticText(in report: SupportsReport?) -> String {
+        let basis = switch self {
+        case .direction: "across the lines the slicer lays"
+        case .foot: "wider under taller fins"
         default: ""
+        }
+        return chosen(in: report).map { "\($0.text), \(basis)" } ?? basis.prefix(1).uppercased() + basis.dropFirst()
+    }
+
+    /// What Fillet chose while the value is automatic, in words and as the value to start typing from.
+    func chosen(in report: SupportsReport?) -> (text: String, start: Double)? {
+        guard let report, report.fins > 0 else { return nil }
+        func number(_ v: Double) -> String { "\(Expr((v * 10).rounded() / 10))" }
+        switch self {
+        case .direction:
+            guard let first = report.directions.first else { return nil }
+            let angles = report.directions.map { "\(number($0))°" }
+            // Many: under a round overhang the fins stand in a star.
+            return (angles.count > 3 ? "Several directions" : angles.formatted(.list(type: .and)), angles.count == 1 ? first : 0)
+        case .foot:
+            guard let widths = report.footWidths else { return nil }
+            let from = number(widths.lowerBound), to = number(widths.upperBound)
+            return (from == to ? "\(to) mm" : "\(from) to \(to) mm", (widths.upperBound * 10).rounded() / 10)
+        default: return nil
         }
     }
 
-    /// The first value when one is typed instead of automatic.
+    /// The first value when one is typed instead of automatic and nothing was chosen.
     var typedStart: Double { self == .foot ? 4 : defaultValue ?? 0 }
 
     /// The help line with the values the field takes, like a texture's.
@@ -184,32 +213,23 @@ private extension SupportsValue {
     }
 }
 
-/// What the step did, in words: the fins it made, what it left out and why, and what is still
-/// bare. Laid out like the print check, which has the same kind of answers.
+/// What the step did, in words: the fins it made, and what it left out and why. Laid out like the
+/// print check, which has the same kind of answers. What still needs a look is in the header, where
+/// every step has its warnings.
 private struct SupportsSummary: View {
     /// Nil until the first recompute.
     let report: SupportsReport?
-    /// Faces are picked, so only what lies on them counts.
-    let picked: Bool
-    let angle: Double
     let updating: Bool
 
     var body: some View {
         let r = report ?? SupportsReport()
-        let without = r.leftOut(printsWithout: true), bare = r.leftOut(printsWithout: false)
         VStack(spacing: 0) {
-            CheckRow(state: updating ? .busy : r.fins > 0 ? .ok : bare == nil ? .info : .warn,
+            CheckRow(state: updating ? .busy : r.fins > 0 ? .ok : .info,
                      title: report == nil ? "Looking for overhangs" : r.headline,
                      detail: updating ? "Updating supports…" : detail(r))
-            if report != nil {
-                if let without {
-                    Theme.hairline.frame(height: 1)
-                    CheckRow(state: .info, title: "\(without.count) left out", detail: without.reasons)
-                }
-                if let bare {
-                    Theme.hairline.frame(height: 1)
-                    CheckRow(state: .warn, title: "\(bare.count) without fins", detail: bare.reasons)
-                }
+            if let left = r.leftOut {
+                Theme.hairline.frame(height: 1)
+                CheckRow(state: .info, title: left.title, detail: left.reasons)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -220,9 +240,7 @@ private struct SupportsSummary: View {
     }
 
     private func detail(_ r: SupportsReport) -> String {
-        if r.fins > 0 { return "\(r.teeth + r.footTeeth) teeth, tallest fin \(ExprField.format((r.tallest * 10).rounded() / 10)) mm" }
-        if !r.regions.isEmpty { return r.needingFins == 0 ? "It prints without them" : "Nothing holds the overhangs up" }
-        return picked ? "The picked faces don't lean out past \(ExprField.format(angle))°"
-            : "Nothing leans out past \(ExprField.format(angle))°, so it prints without them"
+        r.fins > 0 ? "\(r.teeth + r.footTeeth) teeth, tallest fin \(ExprField.format((r.tallest * 10).rounded() / 10)) mm"
+            : r.needingFins == 0 ? "It prints without them" : "Nothing holds the overhangs up"
     }
 }

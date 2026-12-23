@@ -82,10 +82,25 @@ extension DesignSession {
         document.activeFeatures.last { if case .supports = $0.kind { !$0.suppressed } else { false } }
     }
 
-    /// Fins that are shown hold something up, so an overhang the check no longer counts is theirs.
-    var showsCarriedOverhangs: Bool {
-        model.bodies.contains { $0.isSupport && !hiddenBodies.contains($0.ref) }
-            && model.supports.values.contains { $0.fins > 0 }
+    /// The last step that changed a part after the open Supports step made fins for it, when that is
+    /// so and the step can move behind it: the fins fit the part as it was (the step warns).
+    var stepSupportsShouldFollow: Feature? {
+        guard let id = editing?.feature, let own = document.index(of: id), let report = model.supports[id] else { return nil }
+        let fins = model.body(BodyRef(id))
+        let changes = report.regions.compactMap { region -> Int? in
+            guard case .carried = region.outcome, let last = model.body(region.body)?.lastFeature, last != fins?.lastFeature else { return nil }
+            return document.index(of: last)
+        }
+        guard let target = changes.max(), target > own, document.canMoveFeature(id, to: target) else { return nil }
+        return document.features[target]
+    }
+
+    /// Moves the open Supports step right behind `step`, as part of its edit.
+    func moveSupports(behind step: UUID) {
+        guard let id = editing?.feature else { return }
+        updateEditingDocument { doc in
+            if let target = doc.index(of: step) { try? doc.moveFeature(id, to: target) }
+        }
     }
 
     // MARK: Picking
@@ -237,15 +252,17 @@ extension SupportsReport {
         fins == 0 ? "No fins" : "\(finCount) \(fins == 1 ? "carries" : "carry") \(carried) \(carried == 1 ? "overhang" : "overhangs")"
     }
 
-    /// How many overhangs got no fins, and why: "Reaches out too little to need fins", or with
-    /// several reasons "2 are narrow enough to bridge, 1 leaves no room for a fin".
-    func leftOut(printsWithout: Bool) -> (count: Int, reasons: String)? {
-        let counts = LeftOut.allCases.filter { $0.printsWithout == printsWithout }
+    /// What got no fins because it prints without, and why: "2 left out" and "They reach out too
+    /// little to need fins, or are narrow enough to bridge". The ones that do need fins are in the step's
+    /// warnings.
+    var leftOut: (title: String, reasons: String)? {
+        let counts = LeftOut.allCases.filter(\.printsWithout)
             .map { reason in (reason: reason, n: regions.count { $0.outcome == .leftOut(reason) }) }.filter { $0.n > 0 }
-        guard let first = counts.first else { return nil }
-        let texts = counts.map { $0.n == 1 ? $0.reason.text : $0.reason.pluralText }
-        if counts.count == 1 { return (first.n, texts[0].prefix(1).uppercased() + texts[0].dropFirst()) }
-        return (counts.reduce(0) { $0 + $1.n }, zip(counts, texts).map { "\($0.n) \($1)" }.joined(separator: ", "))
+        guard !counts.isEmpty else { return nil }
+        let total = counts.reduce(0) { $0 + $1.n }
+        let reasons = counts.map { total == 1 ? $0.reason.text : $0.reason.pluralText }.joined(separator: ", or ")
+        // A detailed part has more than a hundred slivers: how many says nothing then.
+        return (total > 20 ? "Many small ones left out" : "\(total) left out", (total == 1 ? "It " : "They ") + reasons)
     }
 }
 
