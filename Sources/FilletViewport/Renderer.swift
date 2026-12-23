@@ -661,7 +661,10 @@ public final class ViewportRenderer: NSObject {
     /// normally advance per frame, but an occluded window gets no frames; this lets
     /// the camera still arrive so picking and labels never use a stale camera.
     public func advanceAnimationWithoutDrawing() {
+        guard isAnimating else { return }
         stepAnimation()
+        // It paused the view on arrival. With slow frames the last one drawn is from somewhere on the way.
+        if !isAnimating { setNeedsDisplay() }
     }
 
     /// Cancels a running animation, leaving the camera where it is.
