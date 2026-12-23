@@ -35,7 +35,7 @@ When nothing is selected, the inspector on the right shows the **Print check**. 
 To see it, tap an empty part of the view, or tap **Clear selection** in the inspector.
 
 <Tour src="/screens/print-check-and-export/overhangs.png" width={1600} height={1005}
-  alt="A shelf bracket seen from below, with the underside of its shelf tinted red. The bed is labelled Bambu Lab A1 mini. The Print check in the inspector reads Fits the bed, 50 × 30 × 60 mm; Overhangs, 1200 mm² need supports; and Watertight, Safe to slice. Under Next it offers Add supports. Material: Volume 30 cm³, PLA, solid 37.2 g, Bodies 1."
+  alt="A shelf bracket seen from below, with the underside of its shelf tinted red. The bed is labelled Bambu Lab A1 mini. The Print check in the inspector reads Fits the bed, 50 × 30 × 60 mm; Overhangs, 1,200 mm² need supports; and Watertight, Safe to slice. Under Next it offers Add supports. Material: Volume 30 cm³, PLA, solid 37.2 g, Bodies 1."
   caption="A shelf bracket, printed upright. The shelf's flat underside needs supports."
   pins={[
     { x: 92.4, y: 15.2, label: "Fits the bed", text: "The part's size, checked against your printer." },
@@ -51,7 +51,7 @@ A green tick means the check passed. An amber triangle is a warning: the part pr
 | Check | What it tells you |
 | --- | --- |
 | **Fits the bed** | The size of everything you can see, in mm. If the part only fits turned 90° on the bed, it says **Rotate 90° in the slicer** in place of the size. If it doesn't fit either way, the size is followed by **is too big**. |
-| **Overhangs** | The area that hangs in the air, such as **1200 mm² need supports**. **Gentle overhangs** lean out less, and usually print without. With **No overhangs**, there's nothing to do. After you [add supports](/guides/supports/), it says **Carried by Supports**. |
+| **Overhangs** | The area that hangs in the air, such as **1,200 mm² need supports**. **Gentle overhangs** lean out less, and usually print without. With **No overhangs**, there's nothing to do. After you [add supports](/guides/supports/), it says **Carried by Supports**, or how much still hangs. |
 | **Watertight** | **Safe to slice** when every surface is closed. Otherwise it says **Not watertight** and counts the open or non-manifold edges. This mostly happens with imported STEP files. |
 | **Steps failed** | Only shown when a step on the timeline failed. Tap **Show** to open it. |
 | **Material** | The volume, the weight in PLA if printed solid, and the number of bodies. Snap-off fins have a weight of their own. |
@@ -141,7 +141,7 @@ When the Print check looks good, export the part. Tap the Export button in the t
 
 Only bodies you can see are exported. To export one part on its own, hide the others in the browser first.
 
-If your design has snap-off fins, the menu also has **Include supports**. Leave it on, and turn your slicer's own supports off. More in [Print the part](/guides/supports/#print-the-part).
+If your design has snap-off fins, the menu also has **Include supports**. With it on, the fins are part of the file, so turn your slicer's own supports off. With it off, you export the part alone, and your slicer has to hold the overhangs up. More in [Print the part](/guides/supports/#print-the-part).
 
 Curves are exported finely, to within 0.01 mm, so holes and fillets come out smooth. A large part can take a moment. After you choose a format, the Export button shows a spinner until you can pick where to save the file.
 

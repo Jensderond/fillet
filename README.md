@@ -5,6 +5,10 @@ built on the OpenCascade 8 geometry kernel. Design with sketches and features on
 Fusion-style timeline, save as a normal `.fillet` file (Files / iCloud Drive), and
 export 3MF for Bambu Studio.
 
+When part of a design hangs in the air whichever way you turn it, Fillet stands thin fins under it that
+you snap off after printing. The part then prints with the slicer's own supports off. More in the guide:
+[Hold up overhangs with snap-off fins](https://fillet.jsdr.dev/guides/supports/).
+
 ![Fillet on macOS in light and dark mode: a filleted bracket in the viewport, with the browser, print check and timeline](docs/screenshots/mac-light-dark.png)
 
 The user guide is at **[fillet.jsdr.dev](https://fillet.jsdr.dev)**.
