@@ -110,6 +110,7 @@ private extension SupportsReport.BareSpot.Reason {
         case .unsteady: "a fin couldn't stand here while it prints"
         case .stuck: "a fin couldn't come out from here"
         case .noRoom: "no room for a fin near this corner"
+        case .tooFar: "hangs free around here: too far from a fin for its first layer"
         }
     }
 }
