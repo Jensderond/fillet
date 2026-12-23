@@ -240,7 +240,7 @@ struct FeatureInspector: View {
         VStack(alignment: .leading, spacing: Theme.Space.xl) {
             InspectorHeader(
                 symbol: feature.kind.symbol, title: feature.name, subtitle: feature.kind.subtitle,
-                error: session.model.error(for: feature.id), warning: session.model.warning(for: feature),
+                error: session.model.error(for: feature.id), warning: session.inspectorWarning(for: feature),
                 onRename: { name in session.updateEditing { $0.name = name } })
             VStack(alignment: .leading, spacing: Theme.Space.m) { content }
         }

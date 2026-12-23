@@ -74,23 +74,39 @@ extension DebugAutomation {
         await settle(session)
         await snap(session, "12d-supports-all")
 
-        // Taps: one that can't be picked, then one side out and in again.
+        // Taps: one that can't be picked, then a fin, which drops what it holds, then the bare underside.
         _ = tap(at: Vec3(0, 0, 36))
-        check(session.message?.text.contains("doesn't lean out") == true && supports()?.faces.isEmpty == true,
+        check(session.message?.text.contains("prints without support") == true && supports()?.faces.isEmpty == true,
               "the top can't be picked: \(session.message?.text ?? "no message")")
         session.message = nil
+        let all = report()?.fins ?? 0, rows = session.supportedOverhangs
+        check(rows.map(\.name) == ["Overhang at 30 mm, left", "Overhang at 30 mm, right"] || rows.map(\.name) == ["Overhang at 30 mm, right", "Overhang at 30 mm, left"],
+              "the list names both: \(rows.map(\.name))")
+        check(rows.allSatisfy { $0.isOn && ($0.fins ?? 0) > 0 } && rows.reduce(0) { $0 + ($1.fins ?? 0) } == all, "with their fins")
+        let mesh = fins().flatMap { session.model.meshes[$0.ref] } ?? .empty
+        let onFin = stride(from: 0, to: mesh.indices.count, by: 3).lazy.map { t in
+            (0..<3).reduce(Vec3.zero) { sum, k in sum + Vec3(mesh.positions[Int(mesh.indices[t + k])]) } / 3
+        }.first { p in p.x > 8 && p.z > 5 && pick(session, at: p).map { $0.target.bodyID == fins()?.ref.feature && $0.point.x > 8 } == true }
+        if let onFin { _ = tap(at: onFin) }
+        await settle(session)
+        check(onFin != nil && supports()?.faces.count == 1 && (report()?.fins ?? all) < all, "a tap on a fin drops its side: \(report()?.headline ?? "no report")")
+        check(session.supportedOverhangs.map(\.isOn).sorted { $0 && !$1 } == [true, false], "the list still has the dropped one, switched off")
         lookUp()
         await settle(session)
-        let all = report()?.fins ?? 0
-        let hit = tap(at: right)
-        check(hit?.target.bodyID == part.ref.feature, "a tap from below goes through the fins to the part")
-        await settle(session)
-        check(supports()?.faces.count == 1, "a tap on All switches to Picked, without that side")
-        check((report()?.fins ?? all) < all, "fewer fins: \(report()?.headline ?? "no report")")
         await snap(session, "12e-supports-one-dropped")
         _ = tap(at: right)
         await settle(session)
-        check(supports()?.faces.count == 2 && report()?.fins == all, "tapping it again puts it back")
+        check(supports()?.faces.count == 2 && report()?.fins == all, "a tap on its underside puts it back")
+        if let last = session.supportedOverhangs.first(where: { $0.name.hasSuffix("left") }) {
+            session.setSupported([last], false)
+            await settle(session)
+            session.setSupported(session.supportedOverhangs.filter(\.isOn), false)
+            check(supports()?.faces.count == 1 && session.message?.text == DesignSession.lastOverhang.text, "the last one can't be switched off")
+            session.message = nil
+            session.setSupported(session.supportedOverhangs.filter { !$0.isOn }, true)
+            await settle(session)
+            check(report()?.fins == all, "and the list puts the other back")
+        }
 
         // A typed value waits for a pause and says so meanwhile.
         session.updateEditing(whileTyping: true) { f in

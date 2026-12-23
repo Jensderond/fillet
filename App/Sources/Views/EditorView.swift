@@ -435,7 +435,7 @@ struct EditorContent: View {
         case .faces:
             if session.editingKind == "pressPull" { return ("\(pick) faces to move, or again to drop them", "hand.tap", "pick") }
             if session.editingKind == "texture" { return ("\(pick) faces to texture, or again to drop them", "hand.tap", "pick") }
-            if session.editingKind == "supports" { return ("\(pick) overhanging faces to add or drop them", "hand.tap", "pick") }
+            if session.editingKind == "supports" { return ("\(pick) an underside, or its fins, to add or drop it", "hand.tap", "pick") }
             return ("\(pick) faces to remove them", "hand.tap", "pick")
         case .singleFace: return ("\(pick) the face that should touch the bed", "hand.tap", "pick")
         case .bodies: return ("\(pick) bodies to add or remove them", "hand.tap", "pick")

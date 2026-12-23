@@ -23,7 +23,8 @@ extension DesignSession {
         case .hole:
             result += holeMarkers()
         case .supports(let s):
-            result += supportsHighlight(s).outlines
+            // One picked in the list is outlined alone, to tell it from the others.
+            result += shownOverhang.map(outlines(of:)) ?? supportsHighlight(s).outlines
         default:
             break
         }

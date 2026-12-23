@@ -275,6 +275,8 @@ extension DesignSession {
                 addEditingEdges(body: body, beforeEdges: before, toggle: box.update == .toggle)
             }
             announce(targets.isEmpty ? "No edges in the box" : "\(targets.count) edges boxed")
+        case .faces where editingSupports != nil:
+            supportsBoxed(targets, toggle: box.update == .toggle)
         case .faces:
             for case .face(let b, let i) in targets {
                 guard let ref = model.faceRefBefore(body: BodyRef(b), displayedFace: i) else { continue }
@@ -292,13 +294,12 @@ extension DesignSession {
         }
     }
 
-    /// The faces the step being edited (shell, press pull, texture, supports) has picked.
+    /// The faces the step being edited (shell, press pull, texture) has picked.
     private var editingFaceRefs: [FaceRef] {
         switch editingFeature?.kind {
         case .shell(let s): s.removeFaces
         case .pressPull(let p): p.faces
         case .texture(let t): t.faces
-        case .supports(let s): supportedFaces(s)
         default: []
         }
     }

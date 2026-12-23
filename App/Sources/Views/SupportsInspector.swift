@@ -30,10 +30,11 @@ struct SupportsInspector: View {
         }
         // A step that failed or found nothing says so in the header; there is nothing to sum up then.
         if updating || report?.regions.isEmpty == false {
-            SupportsSummary(report: report, updating: updating)
+            SupportsSummary(report: report, grams: session.finGrams(of: session.editing?.feature), updating: updating)
                 .onScrollVisibilityChange(threshold: 0.3) { showsSummary = $0 }
         }
-        overhangs(s)
+        overhangs(s, updating: updating)
+            .task(id: session.overhangSearch) { await session.findOverhangs() }
         ForEach(SupportsSection.allCases, id: \.self) { section in
             VStack(alignment: .leading, spacing: 2) {
                 Text(section.title).font(Theme.sectionTitle).foregroundStyle(Theme.ink)
@@ -48,7 +49,16 @@ struct SupportsInspector: View {
             }
             if section == .snappingOff { FinDrawing() }
             ForEach(section.values) { value in
-                if value.defaultValue == nil { automatic(value, s, report, in: section) } else { field(value, s, in: section) }
+                if value.defaultValue == nil {
+                    automatic(value, s, report, in: section)
+                } else if let note = value.note {
+                    VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                        field(value, s, in: section)
+                        Text(note).font(Theme.caption).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    field(value, s, in: section)
+                }
             }
         }
         if s != Supports(bodies: s.bodies, faces: s.faces) {
@@ -63,30 +73,26 @@ struct SupportsInspector: View {
 
     // MARK: Overhangs
 
-    @ViewBuilder private func overhangs(_ s: Supports) -> some View {
-        Labeled("Hold up") {
-            ThemeSegmented("Hold up", selection: !s.faces.isEmpty, options: [(false, "All overhangs"), (true, "Picked")]) { picked in
-                var x = s
-                x.faces = picked ? session.supportedFaces(s) : []
-                if picked, x.faces.isEmpty { session.message = "\(Theme.Copy.pick) the faces that need fins, from below." }
-                set(x)
+    private func overhangs(_ s: Supports, updating: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.m) {
+            Labeled("Hold up") {
+                ThemeSegmented("Hold up", selection: !s.faces.isEmpty, options: [(false, "All overhangs"), (true, "Picked")]) { picked in
+                    var x = s
+                    x.faces = picked ? session.supportedFaces(s) : []
+                    if picked, x.faces.isEmpty { session.message = "\(Theme.Copy.pick) an underside that needs fins. Turn the part over to see it." }
+                    set(x)
+                }
             }
-        }
-        if s.faces.isEmpty {
-            let report = session.supportsReport(session.editing?.feature)
-            // The ones that got fins, as in the summary: what is wrong with others is in the header.
-            let held = report?.carried ?? 0
+            let rows = session.supportedOverhangs
+            if !rows.isEmpty { OverhangList(session: session, rows: rows, updating: updating) }
             // Started on some of the bodies: say so, with a way to take the rest along.
-            let names = s.bodies.compactMap { session.model.body($0)?.name }
-            SelectionCount(count: held, noun: "overhang", plural: "overhangs",
-                           hint: names.isEmpty ? "\(Theme.Copy.pick) faces to add or drop them." : "On \(names.formatted(.list(type: .and))) only.",
-                           title: report == nil && session.isEditedSupportsUpdating ? "Every overhang"
-                               : "\(held == 0 ? "No" : "\(held)") \(held == 1 ? "overhang" : "overhangs") held up",
-                           clearTitle: "All bodies",
-                           clear: names.isEmpty ? nil : { var x = s; x.bodies = []; set(x) })
-        } else {
-            SelectionCount(count: s.faces.count, noun: "face", plural: "faces", hint: "\(Theme.Copy.pick) faces to add or drop them.") {
-                var x = s; x.faces = []; set(x)
+            let names = s.faces.isEmpty ? s.bodies.compactMap { session.model.body($0)?.name } : []
+            if !names.isEmpty {
+                HStack(spacing: Theme.Space.m) {
+                    Hint("Looks at \(names.formatted(.list(type: .and))) only.", symbol: "cube")
+                    Spacer(minLength: 0)
+                    Button("All bodies") { var x = s; x.bodies = []; set(x) }.buttonStyle(InlineButtonStyle())
+                }
             }
         }
     }
@@ -179,7 +185,7 @@ private extension SupportsValue {
     /// the slicer lays".
     func automaticText(in report: SupportsReport?) -> String {
         let basis = switch self {
-        case .direction: "across the lines the slicer lays"
+        case .direction: "across the slicer's bridging lines"
         case .foot: "wider under taller fins"
         default: ""
         }
@@ -193,7 +199,14 @@ private extension SupportsValue {
         switch self {
         case .direction:
             guard let first = report.directions.first else { return nil }
-            let angles = report.directions.map { "\(number($0))°" }
+            func way(_ degrees: Double) -> String {
+                switch degrees {
+                case 0..<1, 179...: " (left to right)"
+                case 89..<91: " (front to back)"
+                default: ""
+                }
+            }
+            let angles = report.directions.map { "\(number($0))°\(way($0))" }
             // Many: under a round overhang the fins stand in a star.
             return (angles.count > 3 ? "Several directions" : angles.formatted(.list(type: .and)), angles.count == 1 ? first : 0)
         case .foot:
@@ -201,6 +214,14 @@ private extension SupportsValue {
             let from = number(widths.lowerBound), to = number(widths.upperBound)
             return (from == to ? "\(to) mm" : "\(from) to \(to) mm", (widths.upperBound * 10).rounded() / 10)
         default: return nil
+        }
+    }
+
+    /// What to set it to, where the name alone doesn't say.
+    var note: String? {
+        switch self {
+        case .gap: "One layer: 0.2 mm on most profiles. Two layers for PETG, which sticks harder."
+        default: nil
         }
     }
 
@@ -219,14 +240,16 @@ private extension SupportsValue {
 private struct SupportsSummary: View {
     /// Nil until the first recompute.
     let report: SupportsReport?
+    /// Weight of the fins.
+    let grams: Double?
     let updating: Bool
 
     var body: some View {
         let r = report ?? SupportsReport()
         VStack(spacing: 0) {
             CheckRow(state: updating ? .busy : r.fins > 0 ? .ok : .info,
-                     title: report == nil ? "Looking for overhangs" : r.headline,
-                     detail: updating ? "Updating supports…" : detail(r))
+                     title: report == nil ? "Working out the fins…" : r.headline,
+                     detail: report == nil ? "" : updating ? "Updating supports…" : detail(r))
             if let left = r.leftOut {
                 Theme.hairline.frame(height: 1)
                 CheckRow(state: .info, title: left.title, detail: left.reasons)
@@ -240,7 +263,8 @@ private struct SupportsSummary: View {
     }
 
     private func detail(_ r: SupportsReport) -> String {
-        r.fins > 0 ? "\(r.teeth + r.footTeeth) teeth, tallest fin \(ExprField.format((r.tallest * 10).rounded() / 10)) mm"
-            : r.needingFins == 0 ? "It prints without them" : "Nothing holds the overhangs up"
+        guard r.fins > 0 else { return r.needingFins == 0 ? "It prints without them" : "Nothing holds the overhangs up" }
+        func number(_ v: Double) -> String { ExprField.format((v * 10).rounded() / 10) }
+        return "Adds \(number(grams ?? 0)) g. \(r.teeth + r.footTeeth) teeth, tallest \(Int(r.tallest.rounded())) mm"
     }
 }

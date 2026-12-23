@@ -454,7 +454,7 @@ extension DesignSession: ViewportDelegate {
             toggleEditingEdge(body: BodyRef(bodyID), displayedEdge: index)
         case .faces, .singleFace:
             guard case .face(let bodyID, let index) = target else { return }
-            if let reason = supportsRefusal(body: BodyRef(bodyID), displayedFace: index) { message = ToastMessage(reason); return }
+            if editingSupports != nil { supportsTapped(target, hit: hit); return }
             toggleEditingFace(body: BodyRef(bodyID), displayedFace: index, single: pickMode == .singleFace)
         case .bodies:
             guard let bodyID = target?.bodyID else { return }

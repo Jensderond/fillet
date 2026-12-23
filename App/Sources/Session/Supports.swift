@@ -19,6 +19,12 @@ private enum OverhangFaceCache {
     static var faces: [BodyRef: (shape: Shape, angle: Double, bed: Double, faces: Set<Int>)] = [:]
 }
 
+/// The fins weighed last, kept because the inspector asks on every redraw.
+@MainActor
+private enum FinWeightCache {
+    static var last: (shape: Shape, grams: Double)?
+}
+
 /// What the viewport marks for the open step, kept while the step, its report and the bodies stay
 /// the same: the scene is rebuilt far more often than that, and finding every face again and the
 /// edges around it takes a while on a part with many.
@@ -59,6 +65,21 @@ extension DesignSession {
         (try? model.parameters.evaluator.angleDegrees(s.angle)) ?? Self.supportsAngle
     }
 
+    /// What the fins of a Supports step weigh in PLA, printed solid as fins this thin are.
+    func finGrams(of step: UUID?) -> Double? {
+        guard let step, let body = model.body(BodyRef(step)), let mesh = model.meshes[body.ref] else { return nil }
+        if FinWeightCache.last?.shape !== body.shape { FinWeightCache.last = (body.shape, mesh.enclosedVolume / 1000 * Material.pla.density) }
+        return FinWeightCache.last?.grams
+    }
+
+    /// The step's warnings for the inspector, which has the overhangs without fins in its list.
+    func inspectorWarning(for feature: Feature) -> String? {
+        guard case .supports = feature.kind else { return model.warning(for: feature) }
+        let listed = SupportsReport.LeftOut.allCases.filter { !$0.printsWithout }.map(\.text)
+        let rest = model.warnings(for: feature).filter { warning in !listed.contains { warning.contains($0) } }
+        return rest.isEmpty ? nil : rest.joined(separator: "\n")
+    }
+
     /// What a Supports step found and made; nil until its first recompute, and when it failed.
     func supportsReport(_ id: UUID?) -> SupportsReport? { id.flatMap { model.supports[$0] } }
 
@@ -97,19 +118,16 @@ extension DesignSession {
         return refs
     }
 
-    /// A tap on a face while the step is open: gives it fins, or takes them away. On "All
-    /// overhangs" the first tap starts from the ones Fillet found.
+    /// Gives one face fins, or takes them away: for a face that is no overhang in the list. On "All
+    /// overhangs" the first one starts from the ones Fillet found.
     func toggleSupportedFace(_ ref: FaceRef, in s: inout Supports) {
         var faces = supportedFaces(s)
-        if let i = position(of: ref, in: faces) {
-            faces.remove(at: i)
-            // No picks means all of them, so the last one can't go this way.
-            if faces.isEmpty { message = "With no faces picked, every overhang gets fins." }
-        } else {
-            faces.append(ref)
-        }
-        s.faces = faces
+        if let i = position(of: ref, in: faces) { faces.remove(at: i) } else { faces.append(ref) }
+        if faces.isEmpty { message = Self.lastOverhang } else { s.faces = faces }
     }
+
+    /// A step without picks holds up every overhang, so none isn't something it can do.
+    static let lastOverhang: ToastMessage = "That is the last one. Delete the step to print without fins."
 
     /// Why a face of `body` (as shown) can't be picked for fins, or nil when it can.
     func supportsRefusal(body: BodyRef, displayedFace index: Int) -> String? {
@@ -119,11 +137,11 @@ extension DesignSession {
         if let ref = model.faceRefBefore(body: body, displayedFace: index), position(of: ref, in: supportedFaces(s)) != nil { return nil }
         let angle = supportsLean(s)
         if overhangingFaces(of: body, past: angle).contains(index) { return nil }
-        return "That face doesn't lean out past \(ExprField.format(angle))°. \(Theme.Copy.pick) one from below."
+        return "This face prints without support. Turn the part over and \(Theme.Copy.pick.lowercased()) an underside."
     }
 
     /// Where `ref` is among `faces`: the same face even when its stored signature is from before a change.
-    private func position(of ref: FaceRef, in faces: [FaceRef]) -> Int? {
+    func position(of ref: FaceRef, in faces: [FaceRef]) -> Int? {
         if let i = faces.firstIndex(of: ref) { return i }
         guard let infos = model.bodyBefore(ref.body)?.shape.faceInfos,
             let index = ReferenceResolver.resolve(ref.signature, in: infos)
@@ -169,8 +187,24 @@ extension DesignSession {
         }
         var faces: [BodyRef: Set<Int>] = [:]
         for ref in supportedFaces(s) { if let i = model.resolve(ref) { faces[ref.body, default: []].insert(i) } }
-        let threshold = Float(sin(supportsLean(s) * .pi / 180)) - 0.02
-        let outlines = model.bodies.flatMap { body -> [EdgeHighlight] in
+        let outlines = overhangOutlines(faces, past: supportsLean(s))
+        let targets = Set(faces.flatMap { ref, own in own.map { PickTarget.face(body: ref.feature, index: $0) } })
+        SupportedFaceCache.last = (s, report, shapes, targets, outlines)
+        return (targets, outlines)
+    }
+
+    /// The outlines of one overhang of the step's list, on the bodies as shown.
+    func outlines(of region: SupportsReport.Region) -> [EdgeHighlight] {
+        guard let s = editingSupports, let before = model.bodyBefore(region.body)?.shape, let shown = model.body(region.body)?.shape else { return [] }
+        let faces = shown === before ? region.faces
+            : region.faces.compactMap { ReferenceResolver.resolve(FaceSignature(before.faceInfo($0)), in: shown.faceInfos) }
+        return overhangOutlines([region.body: Set(faces)], past: supportsLean(s))
+    }
+
+    /// Around faces, given per body as shown, but only where they lean out more than `angle`.
+    private func overhangOutlines(_ faces: [BodyRef: Set<Int>], past angle: Double) -> [EdgeHighlight] {
+        let threshold = Float(sin(angle * .pi / 180)) - 0.02
+        return model.bodies.flatMap { body -> [EdgeHighlight] in
             guard let own = faces[body.ref], let mesh = model.meshes[body.ref] else { return [] }
             // Where a round face doesn't lean out it has no overhang to outline.
             var upright: Set<SIMD3<Float>> = [], leaning: Set<SIMD3<Float>> = []
@@ -186,9 +220,6 @@ extension DesignSession {
                     .map { run in EdgeHighlight(points: run.map { Vec3(Double($0.x), Double($0.y), Double($0.z)) }) }
             }
         }
-        let targets = Set(faces.flatMap { ref, own in own.map { PickTarget.face(body: ref.feature, index: $0) } })
-        SupportedFaceCache.last = (s, report, shapes, targets, outlines)
-        return (targets, outlines)
     }
 
     /// The Supports step being edited is being recomputed for a change to it or to a parameter:
@@ -229,23 +260,24 @@ extension SupportsReport {
             .map { reason in (reason: reason, n: regions.count { $0.outcome == .leftOut(reason) }) }.filter { $0.n > 0 }
         guard !counts.isEmpty else { return nil }
         let total = counts.reduce(0) { $0 + $1.n }
+        // A detailed part has around a hundred slivers, for every reason there is.
+        guard total <= 20 else { return ("\(total) small ones left out", "Too short, narrow or gradual to need fins") }
         let reasons = counts.map { total == 1 ? $0.reason.text : $0.reason.pluralText }.joined(separator: ", or ")
-        // A detailed part has more than a hundred slivers: how many says nothing then.
-        return (total > 20 ? "Many small ones left out" : "\(total) left out", (total == 1 ? "It " : "They ") + reasons)
+        return ("\(total) left out", (total == 1 ? "It " : "They ") + reasons)
     }
 }
 
 extension SupportsReport.LeftOut {
-    /// ``text`` for more than one overhang.
+    /// ``text`` for more than one overhang: "reach out too little to need fins".
     var pluralText: String {
-        switch self {
-        case .lip: "reach out too little to need fins"
-        case .bridge: "are narrow enough to bridge"
-        case .tooLow: "are too close to what is below them"
-        case .noRoom: "leave no room for a fin"
-        case .gradual: "grow out in steps small enough to print"
-        case .unsteady: "only have room for a fin too thin to stand"
-        case .enclosed: "are in a hollow that fins can't come out of"
+        let words = text.split(separator: " ", maxSplits: 1).map(String.init)
+        let verb = switch words[0] {
+        case "is": "are"
+        case "has": "have"
+        case let word where word.hasSuffix("ches"): String(word.dropLast(2))
+        case let word where word.hasSuffix("s"): String(word.dropLast())
+        default: words[0]
         }
+        return ([verb] + words.dropFirst()).joined(separator: " ")
     }
 }
