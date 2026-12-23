@@ -209,6 +209,71 @@ struct SketchRegionTests {
         #expect(close(solid.volume, 400))
     }
 
+    /// Regions chosen together keep the holes nobody chose, however they lie to each other.
+    @Test func profileKeepsHolesThatWereNotSelected() throws {
+        let hole = .pi * 9.0
+        func profile(_ segments: [Segment2D], _ points: [SIMD2<Double>]) throws -> Shape {
+            let r = try SketchRegions(plane: .xy, segments: segments)
+            return try r.profile(indices: points.map { try #require(r.region(containing: $0)) })
+        }
+        let ring = rect(-5, -5, 5, 5) + [.circle(center: p(0, 0), radius: 3)]
+
+        // Two rings apart.
+        let apart = ring + rect(25, -5, 35, 5) + [.circle(center: p(30, 0), radius: 3)]
+        let two = try profile(apart, [p(4, 4), p(34, 4)])
+        #expect(two.faceCount == 2)
+        #expect(close(two.surfaceArea, 200 - 2 * hole, rel: 1e-6))
+        let solid = try two.extruded(along: .unitZ, distance: 2)
+        #expect(solid.solidCount == 2 && solid.isValid)
+        #expect(close(solid.volume, 400 - 4 * hole, rel: 1e-6))
+
+        // One of the two holes chosen as well: only that one is filled.
+        let oneFilled = try profile(apart, [p(4, 4), p(0, 0), p(34, 4)])
+        #expect(close(oneFilled.surfaceArea, 200 - hole, rel: 1e-6))
+
+        // Two halves that merge around a hole.
+        let halves = try profile(ring + [.line(p(0, 3), p(0, 5)), .line(p(0, -3), p(0, -5))], [p(-4, 4), p(4, 4)])
+        #expect(halves.faceCount == 1)
+        #expect(close(halves.surfaceArea, 100 - hole, rel: 1e-6))
+
+        // A ring with a disk loose in its hole: the gap between them stays open.
+        let target = try profile([.circle(center: p(0, 0), radius: 10), .circle(center: p(0, 0), radius: 6), .circle(center: p(0, 0), radius: 3)],
+                                 [p(8, 0), p(0, 0)])
+        #expect(target.faceCount == 2)
+        #expect(close(target.surfaceArea, .pi * (100 - 36 + 9), rel: 1e-6))
+    }
+
+    /// Regions that meet only in corners, and one with a line across to its hole.
+    @Test func profileOfRegionsThatMeetInCorners() throws {
+        // Three by three squares of 10 mm.
+        let lines = [0.0, 10, 20, 30].flatMap { [Segment2D.line(p($0, 0), p($0, 30)), .line(p(0, $0), p(30, $0))] }
+        let grid = try SketchRegions(plane: .xy, segments: lines)
+        #expect(grid.count == 9)
+        func profile(_ points: [SIMD2<Double>]) throws -> Shape {
+            try grid.profile(indices: points.map { try #require(grid.region(containing: $0)) })
+        }
+        let sides = [p(15, 5), p(5, 15), p(25, 15), p(15, 25)], corners = [p(5, 5), p(25, 5), p(5, 25), p(25, 25)]
+        // Around the middle square, which stays open.
+        let cross = try profile(sides)
+        #expect(cross.faceCount == 4)
+        #expect(close(cross.surfaceArea, 400))
+        let checkers = try profile(corners + [p(15, 15)])
+        #expect(checkers.faceCount == 5)
+        #expect(close(checkers.surfaceArea, 500))
+        let frame = try profile(sides + corners)
+        #expect(frame.faceCount == 1)
+        #expect(close(frame.surfaceArea, 800))
+        let solid = try frame.extruded(along: .unitZ, distance: 2)
+        #expect(solid.isValid && solid.faceCount == 10)
+
+        // The line runs along the ring's outline twice, there and back.
+        let slit = try SketchRegions(plane: .xy, segments: rect(-5, -5, 5, 5) + rect(5, -5, 15, 5)
+            + [.circle(center: p(0, 0), radius: 3), .line(p(3, 0), p(5, 0))])
+        #expect(slit.count == 3)
+        let joined = try slit.profile(indices: [p(-4, 4), p(10, 0)].map { try #require(slit.region(containing: $0)) })
+        #expect(close(joined.surfaceArea, 200 - .pi * 9, rel: 1e-6))
+    }
+
     @Test func profileErrors() throws {
         let r = try SketchRegions(plane: .xy, segments: rect(0, 0, 10, 10))
         expectKernelError("does not exist") { _ = try r.profile(indices: [3]) }

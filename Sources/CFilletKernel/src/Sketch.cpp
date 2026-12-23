@@ -130,7 +130,8 @@ void addSegmentEdges(const gp_Ax3 &ax, const FKSegment &seg, ShapeList &out) {
   }
 }
 
-/// Builds the bounded faces enclosed by `edges` (already split against each other, lying on `plane`).
+/// Builds the bounded faces that have `edges` (already split against each other, lying on `plane`) as
+/// their outline. An edge bounds the face on its left only: give it in both directions for both sides.
 std::vector<TopoDS_Shape> facesFromEdges(const ShapeList &edges, const gp_Pln &plane) {
   std::vector<TopoDS_Shape> result;
   if (edges.IsEmpty()) return result;
@@ -142,12 +143,10 @@ std::vector<TopoDS_Shape> facesFromEdges(const ShapeList &edges, const gp_Pln &p
   occ::handle<IntTools_Context> ctx = new IntTools_Context;
   ShapeList oriented;
   for (ShapeList::Iterator it(edges); it.More(); it.Next()) {
-    TopoDS_Edge e = TopoDS::Edge(it.Value());
+    const TopoDS_Edge &e = TopoDS::Edge(it.Value());
     if (BRep_Tool::Degenerated(e)) continue;
-    e.Orientation(TopAbs_FORWARD);
-    BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(e, base, ctx);
+    BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(TopoDS::Edge(e.Oriented(TopAbs_FORWARD)), base, ctx);
     oriented.Append(e);
-    oriented.Append(e.Reversed());
   }
 
   BOPAlgo_BuilderFace bf;
@@ -230,9 +229,9 @@ extern "C" FKShapeList *fk_sketch_regions(FKPlane plane, const FKSegment *segmen
     if (edges.IsEmpty()) return guard.release();
 
     // Split every edge against every other edge (General Fuse needs >= 2 arguments).
-    ShapeList splitEdges;
+    ShapeMap split;
     if (edges.Extent() == 1) {
-      splitEdges = edges;
+      split.Add(edges.First());
     } else {
       BOPAlgo_Builder gf;
       gf.SetArguments(edges);
@@ -241,9 +240,12 @@ extern "C" FKShapeList *fk_sketch_regions(FKPlane plane, const FKSegment *segmen
       gf.SetRunParallel(false);
       gf.Perform();
       if (gf.HasErrors()) fail("Could not intersect the sketch curves");
-      ShapeMap split;
       TopExp::MapShapes(gf.Shape(), TopAbs_EDGE, split);
-      for (int i = 1; i <= split.Extent(); i++) splitEdges.Append(split(i));
+    }
+    ShapeList splitEdges;
+    for (int i = 1; i <= split.Extent(); i++) {
+      splitEdges.Append(split(i).Oriented(TopAbs_FORWARD));
+      splitEdges.Append(split(i).Oriented(TopAbs_REVERSED));
     }
 
     for (auto &f : facesFromEdges(splitEdges, gp_Pln(ax))) list->items.push_back(f);
@@ -379,11 +381,13 @@ extern "C" FKShape *fk_profile_from_regions(const FKShapeList *regions, const in
     for (int32_t i : idx) b.Add(comp, regionFace(regions->items[i]));
     AncestorMap edgeFaces;
     TopExp::MapShapesAndAncestors(comp, TopAbs_EDGE, TopAbs_FACE, edgeFaces);
+    // The others keep the direction they have in their face, with the material
+    // on their left: the outline of a hole then can't become a face as well.
     ShapeList boundaryEdges;
-    for (int i = 1; i <= edgeFaces.Extent(); i++) {
+    for (TopExp_Explorer ex(comp, TopAbs_EDGE); ex.More(); ex.Next()) {
       NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> distinct;
-      for (ShapeList::Iterator it(edgeFaces(i)); it.More(); it.Next()) distinct.Add(it.Value());
-      if (distinct.Extent() == 1) boundaryEdges.Append(edgeFaces.FindKey(i));
+      for (ShapeList::Iterator it(edgeFaces.FindFromKey(ex.Current())); it.More(); it.Next()) distinct.Add(it.Value());
+      if (distinct.Extent() == 1) boundaryEdges.Append(ex.Current());
     }
 
     TopLoc_Location loc;

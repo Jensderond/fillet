@@ -208,6 +208,34 @@ struct RecomputeTests {
         #expect(abs(try #require(model.bodies.first).shape.volume - tube) < 1e-3)
     }
 
+    /// Extrude and revolve with several regions of one sketch: the holes nobody chose stay open.
+    @Test func severalRegionsKeepTheirHoles() async throws {
+        var doc = Document()
+        let flat = UUID(), plates = UUID(), upright = UUID(), rings = UUID()
+        func drilled(at centers: [Point2Expr]) -> [SketchShape] {
+            centers.flatMap { [
+                SketchShape(.rectangle(anchor: .center, position: $0, width: 10, height: 10, angle: 0)),
+                SketchShape(.circle(center: $0, diameter: 6)),
+            ] }
+        }
+        doc.features = [
+            Feature(id: flat, name: "Flat", .sketch(Sketch(plane: .xy, shapes: drilled(at: [Point2Expr(100, 0), Point2Expr(120, 0)])))),
+            Feature(id: plates, name: "Plates", .extrude(Extrude(
+                sketch: flat, regions: [RegionRef(x: 104, y: 4), RegionRef(x: 124, y: 4)], distance: 1))),
+            Feature(id: upright, name: "Upright", .sketch(Sketch(
+                plane: .standard(.xz, offset: 0), shapes: drilled(at: [Point2Expr(20, 0), Point2Expr(20, 30)])))),
+            Feature(id: rings, name: "Rings", .revolve(Revolve(
+                sketch: upright, regions: [RegionRef(x: 24, y: 4), RegionRef(x: 24, y: 34)], axis: .y))),
+        ]
+        let model = await ModelEvaluator().evaluate(doc)
+        for f in doc.features { #expect(model.status[f.id] == .ok, "\(f.name): \(String(describing: model.status[f.id]))") }
+        func volume(_ step: UUID) -> Double { model.bodies.filter { $0.ref.feature == step }.reduce(0) { $0 + $1.shape.volume } }
+        let area = 100 - Double.pi * 9
+        #expect(abs(volume(plates) - 2 * area) < 1e-3)
+        // Pappus: the area times the way its middle goes round.
+        #expect(abs(volume(rings) - 2 * area * 2 * Double.pi * 20) < 1e-2)
+    }
+
     @Test func mirrorPatternCombineMoveAndLayFlat() async throws {
         var doc = Document()
         let a = UUID(), b = UUID(), mirror = UUID(), pattern = UUID(), combine = UUID(), move = UUID(), flat = UUID()
