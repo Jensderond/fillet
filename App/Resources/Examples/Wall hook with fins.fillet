@@ -1,0 +1,552 @@
+{
+  "features" : [
+    {
+      "id" : "4BDB8623-E817-411B-A583-1B66D2FA5471",
+      "kind" : {
+        "plane" : {
+          "offset" : "0",
+          "plane" : "xz",
+          "type" : "standard"
+        },
+        "shapes" : [
+          {
+            "construction" : false,
+            "id" : "0A4DA9E4-3088-4AC8-81DA-1B4B2A1521D6",
+            "kind" : {
+              "anchor" : "corner",
+              "angle" : "0",
+              "height" : "66",
+              "position" : {
+                "x" : "-42",
+                "y" : "0"
+              },
+              "type" : "rectangle",
+              "width" : "84"
+            }
+          }
+        ],
+        "type" : "sketch"
+      },
+      "name" : "Plate outline",
+      "suppressed" : false
+    },
+    {
+      "id" : "6483BAEC-7E4F-40B3-A0B5-6AFC45F3AF03",
+      "kind" : {
+        "distance" : "-5",
+        "operation" : "newBody",
+        "regions" : [
+          {
+            "x" : -8.75,
+            "y" : 31.625
+          }
+        ],
+        "sketch" : "4BDB8623-E817-411B-A583-1B66D2FA5471",
+        "symmetric" : false,
+        "taper" : "0",
+        "targets" : [
+
+        ],
+        "type" : "extrude"
+      },
+      "name" : "Hook",
+      "suppressed" : false
+    },
+    {
+      "id" : "A7B8FF77-C320-4EBF-A641-AF0DB9FC0EBA",
+      "kind" : {
+        "body" : "6483BAEC-7E4F-40B3-A0B5-6AFC45F3AF03",
+        "edges" : [
+          {
+            "body" : "6483BAEC-7E4F-40B3-A0B5-6AFC45F3AF03",
+            "signature" : {
+              "curve" : "line",
+              "end" : {
+                "x" : -42,
+                "y" : 5,
+                "z" : 66
+              },
+              "length" : 5,
+              "mid" : {
+                "x" : -42,
+                "y" : 2.5,
+                "z" : 66
+              },
+              "radius" : 0,
+              "start" : {
+                "x" : -42,
+                "y" : 0,
+                "z" : 66
+              },
+              "tangent" : {
+                "x" : 0,
+                "y" : 1,
+                "z" : 0
+              }
+            }
+          },
+          {
+            "body" : "6483BAEC-7E4F-40B3-A0B5-6AFC45F3AF03",
+            "signature" : {
+              "curve" : "line",
+              "end" : {
+                "x" : 42,
+                "y" : 5,
+                "z" : 66
+              },
+              "length" : 5,
+              "mid" : {
+                "x" : 42,
+                "y" : 2.5,
+                "z" : 66
+              },
+              "radius" : 0,
+              "start" : {
+                "x" : 42,
+                "y" : 0,
+                "z" : 66
+              },
+              "tangent" : {
+                "x" : 0,
+                "y" : 1,
+                "z" : 0
+              }
+            }
+          }
+        ],
+        "size" : "14",
+        "type" : "fillet"
+      },
+      "name" : "Plate corners",
+      "suppressed" : false
+    },
+    {
+      "id" : "0C6D6A6A-475C-4812-9D35-60534A854EA9",
+      "kind" : {
+        "plane" : {
+          "offset" : "0",
+          "plane" : "xz",
+          "type" : "standard"
+        },
+        "shapes" : [
+          {
+            "construction" : false,
+            "id" : "4E8EB16B-800F-4E09-8D79-97D92CFBCF0B",
+            "kind" : {
+              "a" : {
+                "x" : "-14",
+                "y" : "40"
+              },
+              "b" : {
+                "x" : "14",
+                "y" : "40"
+              },
+              "type" : "line"
+            }
+          },
+          {
+            "construction" : false,
+            "id" : "647C92ED-2549-40F7-9C7A-621C2624F26D",
+            "kind" : {
+              "a" : {
+                "x" : "14",
+                "y" : "40"
+              },
+              "b" : {
+                "x" : "14",
+                "y" : "44"
+              },
+              "type" : "line"
+            }
+          },
+          {
+            "construction" : false,
+            "id" : "0F56D1A5-5A8F-446B-94D9-C213A0C1C2B2",
+            "kind" : {
+              "end" : {
+                "x" : "-14",
+                "y" : "44"
+              },
+              "start" : {
+                "x" : "14",
+                "y" : "44"
+              },
+              "through" : {
+                "x" : "0",
+                "y" : "49"
+              },
+              "type" : "arc"
+            }
+          },
+          {
+            "construction" : false,
+            "id" : "19B6B384-A797-474F-89F3-68710D9931C7",
+            "kind" : {
+              "a" : {
+                "x" : "-14",
+                "y" : "44"
+              },
+              "b" : {
+                "x" : "-14",
+                "y" : "40"
+              },
+              "type" : "line"
+            }
+          }
+        ],
+        "type" : "sketch"
+      },
+      "name" : "Arm profile",
+      "suppressed" : false
+    },
+    {
+      "id" : "E33EC6FF-7813-4BC7-80A5-B9C0FF4A89C3",
+      "kind" : {
+        "distance" : "50",
+        "operation" : "join",
+        "regions" : [
+          {
+            "x" : -2.9166666666666696,
+            "y" : 44.3125
+          }
+        ],
+        "sketch" : "0C6D6A6A-475C-4812-9D35-60534A854EA9",
+        "symmetric" : false,
+        "taper" : "0",
+        "targets" : [
+          "6483BAEC-7E4F-40B3-A0B5-6AFC45F3AF03"
+        ],
+        "type" : "extrude"
+      },
+      "name" : "Arm",
+      "suppressed" : false
+    },
+    {
+      "id" : "E1FA6A29-1FA5-4467-8BEC-2DD850B348E5",
+      "kind" : {
+        "plane" : {
+          "offset" : "45",
+          "plane" : "xz",
+          "type" : "standard"
+        },
+        "shapes" : [
+          {
+            "construction" : false,
+            "id" : "F93373C3-DB8D-4D70-A970-43F202500A03",
+            "kind" : {
+              "a" : {
+                "x" : "-14",
+                "y" : "40"
+              },
+              "b" : {
+                "x" : "14",
+                "y" : "40"
+              },
+              "type" : "line"
+            }
+          },
+          {
+            "construction" : false,
+            "id" : "F7A9CED3-18D5-4A43-992F-FC166EDDB3E2",
+            "kind" : {
+              "a" : {
+                "x" : "14",
+                "y" : "40"
+              },
+              "b" : {
+                "x" : "14",
+                "y" : "52"
+              },
+              "type" : "line"
+            }
+          },
+          {
+            "construction" : false,
+            "id" : "64B4577B-3B60-4301-AF19-9223BA37A380",
+            "kind" : {
+              "end" : {
+                "x" : "-14",
+                "y" : "52"
+              },
+              "start" : {
+                "x" : "14",
+                "y" : "52"
+              },
+              "through" : {
+                "x" : "0",
+                "y" : "57"
+              },
+              "type" : "arc"
+            }
+          },
+          {
+            "construction" : false,
+            "id" : "8FF2ECC9-E179-4AC7-86AB-D680D43556D8",
+            "kind" : {
+              "a" : {
+                "x" : "-14",
+                "y" : "52"
+              },
+              "b" : {
+                "x" : "-14",
+                "y" : "40"
+              },
+              "type" : "line"
+            }
+          }
+        ],
+        "type" : "sketch"
+      },
+      "name" : "Lip profile",
+      "suppressed" : false
+    },
+    {
+      "id" : "ABF7B10A-072D-427E-B9E6-D0CA3C09C16A",
+      "kind" : {
+        "distance" : "5",
+        "operation" : "join",
+        "regions" : [
+          {
+            "x" : -4.083333333333336,
+            "y" : 48.13109086402767
+          }
+        ],
+        "sketch" : "E1FA6A29-1FA5-4467-8BEC-2DD850B348E5",
+        "symmetric" : false,
+        "taper" : "0",
+        "targets" : [
+          "6483BAEC-7E4F-40B3-A0B5-6AFC45F3AF03"
+        ],
+        "type" : "extrude"
+      },
+      "name" : "Lip",
+      "suppressed" : false
+    },
+    {
+      "id" : "E3E6FE9D-7D60-4B6C-B61E-E4425BE9BB50",
+      "kind" : {
+        "plane" : {
+          "offset" : "-29",
+          "plane" : "yz",
+          "type" : "standard"
+        },
+        "shapes" : [
+          {
+            "construction" : false,
+            "id" : "F363BB79-8DC2-47CF-B2F8-DE464D65264D",
+            "kind" : {
+              "closed" : true,
+              "type" : "polyline",
+              "vertices" : [
+                {
+                  "x" : "0",
+                  "y" : "20"
+                },
+                {
+                  "x" : "-20",
+                  "y" : "20"
+                },
+                {
+                  "x" : "-20",
+                  "y" : "30"
+                },
+                {
+                  "x" : "-16",
+                  "y" : "30"
+                },
+                {
+                  "x" : "-16",
+                  "y" : "26"
+                },
+                {
+                  "x" : "0",
+                  "y" : "26"
+                }
+              ]
+            }
+          }
+        ],
+        "type" : "sketch"
+      },
+      "name" : "Left peg profile",
+      "suppressed" : false
+    },
+    {
+      "id" : "5DFF0770-0682-4D4D-85DB-A4A58DBA17E6",
+      "kind" : {
+        "distance" : "12",
+        "operation" : "join",
+        "regions" : [
+          {
+            "x" : -17.083333333333332,
+            "y" : 23.125
+          }
+        ],
+        "sketch" : "E3E6FE9D-7D60-4B6C-B61E-E4425BE9BB50",
+        "symmetric" : true,
+        "taper" : "0",
+        "targets" : [
+          "6483BAEC-7E4F-40B3-A0B5-6AFC45F3AF03"
+        ],
+        "type" : "extrude"
+      },
+      "name" : "Left peg",
+      "suppressed" : false
+    },
+    {
+      "id" : "D29BB929-37E3-499D-AD59-29C09781F734",
+      "kind" : {
+        "plane" : {
+          "offset" : "29",
+          "plane" : "yz",
+          "type" : "standard"
+        },
+        "shapes" : [
+          {
+            "construction" : false,
+            "id" : "5C3F69BF-6967-4200-A3E5-0384A690EA5E",
+            "kind" : {
+              "closed" : true,
+              "type" : "polyline",
+              "vertices" : [
+                {
+                  "x" : "0",
+                  "y" : "20"
+                },
+                {
+                  "x" : "-20",
+                  "y" : "20"
+                },
+                {
+                  "x" : "-20",
+                  "y" : "30"
+                },
+                {
+                  "x" : "-16",
+                  "y" : "30"
+                },
+                {
+                  "x" : "-16",
+                  "y" : "26"
+                },
+                {
+                  "x" : "0",
+                  "y" : "26"
+                }
+              ]
+            }
+          }
+        ],
+        "type" : "sketch"
+      },
+      "name" : "Right peg profile",
+      "suppressed" : false
+    },
+    {
+      "id" : "C95E9AF5-B7B9-4BD9-A346-63165C7BDC44",
+      "kind" : {
+        "distance" : "12",
+        "operation" : "join",
+        "regions" : [
+          {
+            "x" : -17.083333333333332,
+            "y" : 23.125
+          }
+        ],
+        "sketch" : "D29BB929-37E3-499D-AD59-29C09781F734",
+        "symmetric" : true,
+        "taper" : "0",
+        "targets" : [
+          "6483BAEC-7E4F-40B3-A0B5-6AFC45F3AF03"
+        ],
+        "type" : "extrude"
+      },
+      "name" : "Right peg",
+      "suppressed" : false
+    },
+    {
+      "id" : "1060B48C-EA83-4FC3-8CF1-83FC1591400A",
+      "kind" : {
+        "anchor" : "world",
+        "centers" : [
+          {
+            "x" : "-29",
+            "y" : "47"
+          },
+          {
+            "x" : "29",
+            "y" : "47"
+          }
+        ],
+        "counterboreDepth" : "3",
+        "counterboreDiameter" : "9",
+        "countersinkAngle" : "90",
+        "countersinkDiameter" : "8.96 + clearance",
+        "depth" : "10",
+        "diameter" : "4.5 + clearance",
+        "extent" : "throughAll",
+        "face" : {
+          "body" : "6483BAEC-7E4F-40B3-A0B5-6AFC45F3AF03",
+          "signature" : {
+            "area" : 5108.203434570048,
+            "centroid" : {
+              "x" : -3.1158033318157954e-15,
+              "y" : 0,
+              "z" : 32.348743372461804
+            },
+            "extent" : {
+              "x" : 84,
+              "y" : 0,
+              "z" : 66
+            },
+            "normal" : {
+              "x" : -0,
+              "y" : -1,
+              "z" : 0
+            },
+            "surface" : "plane"
+          }
+        },
+        "holeType" : "countersink",
+        "preset" : "m4-countersink",
+        "tipAngle" : "118",
+        "type" : "hole"
+      },
+      "name" : "Screws",
+      "suppressed" : false
+    },
+    {
+      "id" : "5D944664-7FD1-4A25-8490-7108D88FBA99",
+      "kind" : {
+        "angle" : "60",
+        "bodies" : [
+
+        ],
+        "faces" : [
+
+        ],
+        "gap" : "0.2",
+        "sideGap" : "0.4",
+        "spacing" : "8",
+        "thickness" : "0.8",
+        "toothSpacing" : "5",
+        "toothWidth" : "1",
+        "type" : "supports"
+      },
+      "name" : "Supports 1",
+      "suppressed" : false
+    }
+  ],
+  "formatVersion" : 1,
+  "name" : "Wall hook",
+  "parameters" : [
+    {
+      "comment" : "Print clearance, added to the diameter of preset screw holes. Tune it once for your printer.",
+      "expression" : "0.2 mm",
+      "id" : "2D30DBFE-A06D-4F6B-9436-851B6CDC1628",
+      "name" : "clearance"
+    }
+  ],
+  "printer" : "bambu-a1-mini",
+  "units" : "mm"
+}
