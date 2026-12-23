@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import FilletCore
 import SwiftUI
 
 /// Fillet ▸ Check for Updates…: what's new, and the download and install.

@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import CryptoKit
+import FilletCore
 import Observation
 import Synchronization
 
