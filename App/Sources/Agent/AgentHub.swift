@@ -24,9 +24,9 @@ final class AgentHub: WorkspaceHost {
     static let shared = AgentHub()
 
     static let enabledKey = "agentConnectionsEnabled"
-    private static let tokenKey = "agentConnectionToken"
+    static let tokenKey = "agentConnectionToken"
     /// The port that worked last time.
-    private static let portKey = "agentConnectionPort"
+    static let portKey = "agentConnectionPort"
     /// 7878 first, then the fallbacks (the same range `fillet-mcp --connect` looks in).
     static let ports: [UInt16] = MCPDiscovery.appPorts
 

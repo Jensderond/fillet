@@ -14,6 +14,14 @@ import UIKit
 enum SplashPresenter {
     private static var observer: (any NSObjectProtocol)?
     private static var window: UIWindow?
+    /// Waiting for the splash to go.
+    private static var waiting: [CheckedContinuation<Bool, Never>] = []
+
+    /// Returns once the splash is gone, at once when it isn't playing. False when a tap cut it short.
+    static func hasPlayed() async -> Bool {
+        guard window != nil || observer != nil else { return true }
+        return await withCheckedContinuation { waiting.append($0) }
+    }
 
     /// Call once at launch, before the first scene connects.
     static func playOnFirstScene() {
@@ -37,6 +45,8 @@ enum SplashPresenter {
         let host = UIHostingController(rootView: SplashHost(state: state) {
             Self.window?.isHidden = true
             Self.window = nil
+            for w in waiting { w.resume(returning: !state.isSkipped) }
+            waiting = []
         })
         host.view.backgroundColor = .clear
         window.rootViewController = host

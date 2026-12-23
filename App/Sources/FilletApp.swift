@@ -3,12 +3,13 @@ import SwiftUI
 
 struct FilletApp: App {
     #if os(iOS)
-    /// The launch screen's Acknowledgements action shows the sheet from its overlay: the scene draws
-    /// its actions itself, so a sheet on the button would never be presented.
-    @State private var showingAcknowledgements = false
+    /// The launch screen's actions show their sheets from its overlay: the scene draws its actions
+    /// itself, so a sheet on a button would never be presented.
+    @State private var launchSheet: LaunchSheet?
     #endif
 
     init() {
+        _ = WhatsNewCenter.shared  // first: it looks for settings that earlier launches stored
         _ = AgentHub.shared  // listens for agents from launch when allowed
         #if DEBUG && os(macOS)
         DebugAutomation.launch()
@@ -51,6 +52,12 @@ struct FilletApp: App {
         .restorationBehavior(.disabled)
         .commandsRemoved()
 
+        Window("What’s New in Fillet", id: WhatsNewWindow.id) { WhatsNewWindow() }
+            .windowResizability(.contentSize)
+            .defaultLaunchBehavior(.suppressed)
+            .restorationBehavior(.disabled)
+            .commandsRemoved()
+
         Window("Acknowledgements", id: AcknowledgementsView.windowID) {
             AcknowledgementsView().frame(minWidth: 560, minHeight: 400)
         }
@@ -63,14 +70,17 @@ struct FilletApp: App {
         #if os(iOS)
         DocumentGroupLaunchScene("Fillet") {
             NewDocumentButton("New Design")
-            Button("Acknowledgements") { showingAcknowledgements = true }
+            if !WhatsNewCenter.shared.available.isEmpty {
+                Button("What’s New") { launchSheet = .whatsNew(WhatsNewCenter.shared.available) }
+            }
+            Button("Acknowledgements") { launchSheet = .acknowledgements }
         } background: {
             Theme.paper.ignoresSafeArea()
         } backgroundAccessoryView: { geometry in
             DocumentLaunchSheet(layer: .paper, geometry: geometry)
         } overlayAccessoryView: { geometry in
             DocumentLaunchSheet(layer: .block, geometry: geometry)
-                .sheet(isPresented: $showingAcknowledgements) { AcknowledgementsSheet() }
+                .launchSheet($launchSheet)
         }
         #endif
     }

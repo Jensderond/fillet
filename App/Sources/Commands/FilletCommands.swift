@@ -28,6 +28,9 @@ struct FilletCommands: Commands {
             AcknowledgementsButton()
             CheckForUpdatesButton()
         }
+        CommandGroup(after: .help) {
+            if !WhatsNewCenter.shared.available.isEmpty { WhatsNewButton() }
+        }
         #else
         // Fillet ▸ Acknowledgements in the iPad menu bar, over the focused editor. Off on the
         // document browser, which has no editor to show it over (its launch screen has it too).

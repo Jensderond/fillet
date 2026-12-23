@@ -42,6 +42,7 @@ final class Updater {
         static let automatic = "updatesCheckAutomatically"
         static let lastChecked = "updatesLastChecked"
         static let skipped = "updatesSkippedVersion"
+        static let notesRead = "updatesNotesRead"
     }
 
     /// How often the automatic checks look.
@@ -166,7 +167,17 @@ final class Updater {
         case .available(let r), .failed(let r?, _): release = r
         default: return
         }
+        UserDefaults.standard.set(release.version.description, forKey: Keys.notesRead)
         work = Task { await download(release) }
+    }
+
+    /// Whether this version came in from here, where its release notes stood above Install Update:
+    /// What's New doesn't come up by itself then, to tell the same again. Fillet stores this since
+    /// 0.11; an update by an older one leaves only its disk image behind.
+    static func showedNotes(of version: Version) -> Bool {
+        let image = FileManager.default.temporaryDirectory.appendingPathComponent("Fillet-\(version).dmg")
+        return UserDefaults.standard.string(forKey: Keys.notesRead).flatMap(Version.init) == version
+            || FileManager.default.fileExists(atPath: image.path)
     }
 
     func cancelDownload() { work?.cancel() }

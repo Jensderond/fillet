@@ -161,6 +161,7 @@ struct EditorContent: View {
             if session.sketchEditor != nil { session.deleteSelectedSketchShapes() }
         }
         .onExitCommand { session.escape() }
+        .showsWhatsNewAtLaunch()
         #endif
         .focusedSceneValue(\.session, session)
         .focusedSceneValue(\.viewport, controller)
@@ -1089,6 +1090,7 @@ struct DocumentToolbar: ToolbarContent {
             if let release = Updater.shared.offered {
                 UpdateToolbarButton(release: release, isReady: Updater.shared.phase == .ready(release))
             }
+            if !WhatsNewCenter.shared.offered.isEmpty { WhatsNewToolbarButton() }
             #endif
         }
     }
