@@ -141,6 +141,26 @@ struct ScriptTests {
         #expect(try await b.session.run("1 + 1") == "2")
     }
 
+    /// The observer runs as deep in the stack after many calls as at first. Each call once added a layer
+    /// around it, until thousands overflowed the stack.
+    @Test func manyToolCallsDoNotDeepenTheStack() async throws {
+        struct QuickTool: ToolCaller {
+            func tools() -> [ToolInfo] { [ToolInfo(name: "quick", title: "Quick", description: "", inputSchema: [:], readOnly: true)] }
+            func call(_ tool: String, _ arguments: JSONValue) -> ToolResult { .text("done") }
+        }
+        let session = ScriptSession(try await Toolbox(QuickTool())) { _, _ in }
+        let places = Mutex<[Int]>([])
+        session.onAnswer { _, _ in
+            var here = 0
+            withUnsafeMutablePointer(to: &here) { place in places.withLock { $0.append(Int(bitPattern: place)) } }
+        }
+        try await session.run("for (let i = 0; i < 500; i++) fillet.quick()")
+        let all = places.withLock { $0 }
+        #expect(all.count == 500)
+        // Compiling the loop on the way moves it a little; a layer a call would be some 48 KB.
+        #expect(abs(try #require(all.first) - (try #require(all.last))) < 16 << 10)
+    }
+
     @Test func rendersGoToTheGivenFile() async throws {
         let b = try await Bench()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("fillet-test-\(UUID().uuidString).png")

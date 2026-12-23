@@ -36,6 +36,12 @@ public final class ScriptSession: @unchecked Sendable {
     /// Told about every tool that ran, right after it did.
     public typealias Observer = @Sendable (ToolInfo, JSONValue) -> Void
 
+    /// A closure kept in a `Mutex` by itself is wrapped in one more closure every time it's read. After
+    /// thousands of tool calls, calling or releasing the last of them overflows the stack.
+    private struct Watcher: Sendable {
+        var observe: Observer
+    }
+
     /// The engine, made by the first run on the script's own thread.
     ///
     /// A script keeps the engine locked, also while it waits for a tool. The thread that made the
@@ -48,7 +54,7 @@ public final class ScriptSession: @unchecked Sendable {
     private let computeLimit: Double
     private let reportsSteps: Bool
     private let write: @Sendable (Stream, String) -> Void
-    private let observer = Mutex<Observer?>(nil)
+    private let watcher = Mutex<Watcher?>(nil)
     private var show: JSValue?
     private var runs = 0
     private let attached = Mutex<[Data]>([])
@@ -62,7 +68,7 @@ public final class ScriptSession: @unchecked Sendable {
     }
 
     /// Calls `observe` with what each tool answers, also inside loops, as it happens.
-    public func onAnswer(_ observe: @escaping Observer) { observer.withLock { $0 = observe } }
+    public func onAnswer(_ observe: @escaping Observer) { watcher.withLock { $0 = Watcher(observe: observe) } }
 
     /// - Parameters:
     ///   - arguments: the script's `args`.
@@ -183,7 +189,7 @@ public final class ScriptSession: @unchecked Sendable {
         switch result {
         case .success(let output):
             attached.withLock { $0 += output.images }
-            if let observe = observer.withLock({ $0 }), let info = try? toolbox.tool(tool) { observe(info, output.value) }
+            if let watcher = watcher.withLock({ $0 }), let info = try? toolbox.tool(tool) { watcher.observe(info, output.value) }
             return ["value": output.value]
         case .failure(let error):
             return ["error": .string((error as? ToolError)?.message ?? error.localizedDescription)]
