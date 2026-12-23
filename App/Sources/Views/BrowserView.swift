@@ -24,7 +24,7 @@ struct BrowserView: View {
                             BrowserRow(
                                 symbol: body.isSupport ? Supports.bodySymbol : "cube.fill",
                                 title: body.name, selected: session.selection.contains(.body(body.ref)), dimmed: hidden,
-                                tint: body.displayColor(in: session.document).flatMap(Color.init(bodyHex:)),
+                                tint: session.document.bodyColors[body.ref].flatMap(Color.init(bodyHex:)) ?? (body.isSupport ? Theme.supports : nil),
                                 trailing: {
                                     Button {
                                         if hidden { session.hiddenBodies.remove(body.ref) } else { session.hiddenBodies.insert(body.ref) }
