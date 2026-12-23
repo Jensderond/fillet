@@ -91,7 +91,7 @@ Steps (`"do"`):
 
 | Step | Fields |
 |---|---|
-| `mcp` | `tool`, `arguments`, `timeout` (s, default 120), `allowError`. Calls a tool on the app's agent server. A tool error fails the run. Tools: get_design, get_feature, list_faces, list_edges, measure, check_print, render_view, set_view, new_design, rename_design, list_designs, select_design, undo, redo, set_parameter, delete_parameter, create_sketch, add_sketch_shapes, extrude, revolve, primitive, loft, fillet, chamfer, shell, hole, press_pull, combine, move_bodies, scale_bodies, mirror, pattern, lay_flat, edit_feature, delete_feature, set_body_color, set_body_visibility, export (schemas: `Sources/FilletAgent`). |
+| `mcp` | `tool`, `arguments`, `timeout` (s, default 120), `allowError`. Calls a tool on the app's agent server. A tool error fails the run. Tools: get_design, get_feature, list_faces, list_edges, measure, check_print, render_view, set_view, new_design, rename_design, list_designs, select_design, undo, redo, set_parameter, delete_parameter, create_sketch, add_sketch_shapes, extrude, revolve, primitive, loft, fillet, chamfer, shell, hole, press_pull, combine, move_bodies, scale_bodies, mirror, pattern, texture, supports, lay_flat, edit_feature, delete_feature, set_body_color, set_body_visibility, export (schemas: `Sources/FilletAgent`). |
 | `idle` | Waits until the agent pill is gone (it stays 2.6 s after the last tool call) and "Updating" isn't shown, then 0.5 s more. |
 | `tap`, `doubleTap`, `longPress` | A target. `longPress` takes `duration`. |
 | `drag` | `from`/`to` targets, `press` (s held before moving), `velocity` (pt/s), `hold` (s at the end). |
