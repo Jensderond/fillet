@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One round of the supports benchmark: every part with and without fins, sliced and measured.
+"""One round of the supports benchmark: every part with and without fins and braces, sliced and measured.
 
     scripts/supports-bench.py [PART …] [--round NAME] [--no-build] [--no-timing]
                               [--support-check scripts/support-check.py]
@@ -13,14 +13,15 @@ Everything goes to build/fins/<round> (default: the date and time):
 
   results.md     one table, and under it what the step and the slicer said
   results.json   the same with more digits, and the measures the table leaves out
-  index.png      every part from below, in a grid (needs ImageMagick)
-  <part>/        plain.fillet, fins.fillet, the 3MFs, plain-below.png, fins-below.png, -front, -right,
-                 -section (through the middle of the largest fin) and -teeth (its top, close up),
+  index.png      every part in a grid: from below, or from above when it only has braces (needs ImageMagick)
+  <part>/        plain.fillet, fins.fillet, the 3MFs, plain-below.png, fins-below.png, -above, -front, -right,
+                 -section (through the largest fin or brace) and -teeth (its top, close up),
                  slice-plain/ and slice-fins/ with the G-code, log.txt with every command's output
 
 In the table "a → b" is without → with fins. Run, span and reach are support-check.py's worst layer,
 where a one-layer gap counts as carried: the longest stretch along a line with nothing under it, the
-same up to where the line turns, and how far the material sticks out from what is carried. Recompute
+same up to where the line turns, and how far the material sticks out from what is carried. Holds is
+how many times over the least firm part holds the bed, by itself → with its braces (calculated). Recompute
 is the best of 3 cold recomputes of the whole design (fillet-bench), the step itself the median.
 Exit status: 0 = every part was built and sliced (whatever the slicer warns about), 1 = not, 2 = usage.
 """
@@ -50,17 +51,22 @@ picture("below", { yaw: 30, pitch: -30 });
 if (side === "fins") {
   const step = fillet.get_feature({ feature: "Supports" });
   Object.assign(out, { status: step.status, supports: step.supports, warnings: step.warnings ?? [] });
+  picture("above", { yaw: 32, pitch: 22 });
   picture("front", { view: "front" });
   picture("right", { view: "right" });
   if (fillet.get_design().bodies.some(b => b.snap_off_fins && b.name === "Supports")) {
-    // The largest upright face is a fin's side; half a fin further in is its middle.
-    const sides = fillet.list_faces({ body: "Supports", filter: { type: "plane" }, limit: 5000 }).faces
-      .filter(f => Math.abs(f.normal[2]) < 0.05).sort((a, b) => b.area - a.area);
+    // The largest upright face is the side of a fin or a brace; a bit further in is about its middle.
+    const flat = fillet.list_faces({ body: "Supports", filter: { type: "plane" }, limit: 5000 }).faces;
+    const sides = flat.filter(f => Math.abs(f.normal[2]) < 0.05).sort((a, b) => b.area - a.area);
     if (sides.length) {
       const { center, normal, bounds } = sides[0], reach = bounds.size ?? bounds.max.map((v, i) => v - bounds.min[i]);
       const cut = { projection: "orthographic", section: { origin: center.map((c, i) => c - 0.4 * normal[i]), normal } };
       picture("section", { ...cut, target: center, size: 1.25 * Math.max(reach[2], Math.hypot(reach[0], reach[1])) + 10 });
-      picture("teeth", { ...cut, target: [center[0], center[1], bounds.max[2]], size: 12 });
+      // A brace slopes away from the part: its teeth are below its narrow top, not above its middle.
+      const away = f => Math.hypot(f.center[0] - center[0], f.center[1] - center[1]) + 100 * Math.abs(f.center[2] - bounds.max[2]);
+      const top = step.supports.fins ? null : flat.filter(f => f.normal[2] > 0.95).sort((a, b) => away(a) - away(b))[0];
+      const [x, y, z] = top ? top.center : [center[0], center[1], bounds.max[2]];
+      picture("teeth", { ...cut, target: [x, y, top ? z - 4 : z], size: 12 });
     }
   }
 }
@@ -181,6 +187,13 @@ def measure(part, folder, options):
 
 # --- Showing it
 
+def braces(row):
+    """How many braces a part got, and what the least firm thing on the bed holds by itself and with them."""
+    bracing = (row["fins"].get("step") or {}).get("bracing", [])
+    worst = min(bracing, key=lambda b: b["hold"], default={})
+    return sum(b.get("braces", 0) for b in bracing), worst.get("hold"), worst.get("hold_with_braces")
+
+
 def number(value, digits=1):
     return "–" if value is None else f"{value:,.{digits}f}".rstrip("0").rstrip(".") if digits else f"{value:,.0f}"
 
@@ -198,23 +211,27 @@ def cells(row):
     def extra(key, digits):
         return "–" if key not in plain or key not in fins else f"{fins[key] - plain[key]:+.{digits}f}"
 
+    count, alone, held = braces(row)
+
     def warning(side):
         return "–" if "warning" not in side else side["warning"].replace("floating ", "") or "none"
     return [row["part"], f"{warning(plain)} → {warning(fins)}", worst("run"), worst("span"), worst("reach"),
-            number(step.get("fins"), 0), number(step.get("teeth"), 0), str(len(fins["step_warnings"])) if "step_warnings" in fins else "–",
+            number(step.get("fins"), 0), number(step.get("teeth"), 0), str(count or "–"),
+            number(alone, 2) + (f" → {number(held)}" if held else ""), str(len(fins["step_warnings"])) if "step_warnings" in fins else "–",
             pair("fillet_bytes", 1, 1e-3), pair("3mf_bytes", 1, 1e-3), pair("triangles", 0), pair("recompute_ms", 0),
             number(fins.get("step_ms"), 0), pair("slice_s", 1), extra("grams", 1), extra("minutes", 0)]
 
 
-HEAD = ["Part", "Bambu warns: floating …", "Run mm", "Span mm", "Reach mm", "Fins", "Teeth", "Step warnings", ".fillet kB", ".3mf kB",
-        "Triangles", "Recompute ms", "Step ms", "Slice s", "Extra g", "Extra min"]
+HEAD = ["Part", "Bambu warns: floating …", "Run mm", "Span mm", "Reach mm", "Fins", "Teeth", "Braces", "Holds",
+        "Step warnings", ".fillet kB", ".3mf kB", "Triangles", "Recompute ms", "Step ms", "Slice s", "Extra g", "Extra min"]
 
 
 def report(name, rows, about):
     warned = [sum(bool(r[side].get("warning")) for r in rows) for side in SIDES]
     made = sum((r["fins"].get("step") or {}).get("fins", 0) > 0 for r in rows)
+    braced = sum(braces(r)[0] > 0 for r in rows)
     lines = [f"# Supports, round {name}", "", about, "",
-             f"{len(rows)} parts, {made} with fins. Bambu warns about {warned[0]} without the step and {warned[1]} with it.", "",
+             f"{len(rows)} parts, {made} with fins and {braced} with braces. Bambu warns about {warned[0]} without the step and {warned[1]} with it.", "",
              "| " + " | ".join(HEAD) + " |", "| --- | --- |" + " ---: |" * (len(HEAD) - 2)]
     lines += ["| " + " | ".join(cells(r)) + " |" for r in rows]
     notes = []
@@ -242,13 +259,14 @@ def contact_sheet(folder, rows):
         return
     command = ["nice", "magick", "montage", *(["-font", FONT] if os.path.exists(FONT) else []), "-pointsize", "17"]
     for r in rows:
-        fins = (r["fins"].get("step") or {}).get("fins", 0)
-        side = "fins" if fins and os.path.exists(os.path.join(folder, r["part"], "fins-below.png")) else "plain"
-        picture = os.path.join(folder, r["part"], f"{side}-below.png")
+        fins, plates = (r["fins"].get("step") or {}).get("fins", 0), braces(r)[0]
+        view = "below" if fins or not plates else "above"
+        side = "fins" if (fins or plates) and os.path.exists(os.path.join(folder, r["part"], f"fins-{view}.png")) else "plain"
+        picture = os.path.join(folder, r["part"], f"{side}-{view}.png")
         if not os.path.exists(picture):
             continue
         warning = r[side].get("warning")
-        label = f"{r['part']}: {fins} fins" if fins else f"{r['part']}: no fins"
+        label = f"{r['part']}: " + (" and ".join([f"{fins} fins"] * (fins > 0) + [f"{plates} braces"] * (plates > 0)) or "no fins")
         command += ["-label", label + (f", {warning}" if warning else ", no warning" if warning == "" else ""), picture]
     done = subprocess.run([*command, "-tile", "4x", "-geometry", "450x350+4+4", os.path.join(folder, "index.png")],
                           capture_output=True, text=True)
