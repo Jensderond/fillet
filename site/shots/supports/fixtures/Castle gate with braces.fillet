@@ -1,0 +1,235 @@
+{
+  "features" : [
+    {
+      "id" : "5D4794CB-B1DD-411A-BE6F-C788E28382E8",
+      "kind" : {
+        "plane" : {
+          "offset" : "0",
+          "plane" : "xz",
+          "type" : "standard"
+        },
+        "shapes" : [
+          {
+            "construction" : false,
+            "id" : "181FF52E-1E84-49B4-9958-72B490086634",
+            "kind" : {
+              "closed" : true,
+              "type" : "polyline",
+              "vertices" : [
+                {
+                  "x" : "-38",
+                  "y" : "0"
+                },
+                {
+                  "x" : "-24",
+                  "y" : "0"
+                },
+                {
+                  "x" : "-24",
+                  "y" : "38"
+                },
+                {
+                  "x" : "0",
+                  "y" : "62"
+                },
+                {
+                  "x" : "24",
+                  "y" : "38"
+                },
+                {
+                  "x" : "24",
+                  "y" : "0"
+                },
+                {
+                  "x" : "38",
+                  "y" : "0"
+                },
+                {
+                  "x" : "38",
+                  "y" : "84"
+                },
+                {
+                  "x" : "27.142857142857142",
+                  "y" : "84"
+                },
+                {
+                  "x" : "27.142857142857142",
+                  "y" : "76"
+                },
+                {
+                  "x" : "16.285714285714285",
+                  "y" : "76"
+                },
+                {
+                  "x" : "16.285714285714285",
+                  "y" : "84"
+                },
+                {
+                  "x" : "5.428571428571431",
+                  "y" : "84"
+                },
+                {
+                  "x" : "5.428571428571431",
+                  "y" : "76"
+                },
+                {
+                  "x" : "-5.428571428571427",
+                  "y" : "76"
+                },
+                {
+                  "x" : "-5.428571428571427",
+                  "y" : "84"
+                },
+                {
+                  "x" : "-16.285714285714292",
+                  "y" : "84"
+                },
+                {
+                  "x" : "-16.285714285714292",
+                  "y" : "76"
+                },
+                {
+                  "x" : "-27.14285714285715",
+                  "y" : "76"
+                },
+                {
+                  "x" : "-27.14285714285715",
+                  "y" : "84"
+                },
+                {
+                  "x" : "-38",
+                  "y" : "84"
+                }
+              ]
+            }
+          }
+        ],
+        "type" : "sketch"
+      },
+      "name" : "Gate outline",
+      "suppressed" : false
+    },
+    {
+      "id" : "C11728D4-708A-4BCD-B794-9BDC5076C41B",
+      "kind" : {
+        "distance" : "9",
+        "operation" : "newBody",
+        "regions" : [
+          {
+            "x" : -23.75,
+            "y" : 61.25
+          }
+        ],
+        "sketch" : "5D4794CB-B1DD-411A-BE6F-C788E28382E8",
+        "symmetric" : true,
+        "taper" : "0",
+        "targets" : [
+
+        ],
+        "type" : "extrude"
+      },
+      "name" : "Gate",
+      "suppressed" : false
+    },
+    {
+      "id" : "60385B00-6274-421E-A52F-E4CE5EA51207",
+      "kind" : {
+        "plane" : {
+          "offset" : "0",
+          "plane" : "yz",
+          "type" : "standard"
+        },
+        "shapes" : [
+          {
+            "construction" : false,
+            "id" : "336AE324-9E9C-427D-88DA-6B14B56404B5",
+            "kind" : {
+              "closed" : true,
+              "type" : "polyline",
+              "vertices" : [
+                {
+                  "x" : "-4.5",
+                  "y" : "65"
+                },
+                {
+                  "x" : "-8.5",
+                  "y" : "69"
+                },
+                {
+                  "x" : "-8.5",
+                  "y" : "72"
+                },
+                {
+                  "x" : "8.5",
+                  "y" : "72"
+                },
+                {
+                  "x" : "8.5",
+                  "y" : "69"
+                },
+                {
+                  "x" : "4.5",
+                  "y" : "65"
+                }
+              ]
+            }
+          }
+        ],
+        "type" : "sketch"
+      },
+      "name" : "Ledge profile",
+      "suppressed" : false
+    },
+    {
+      "id" : "4A067722-98F7-479B-BEBF-298A9C1444E6",
+      "kind" : {
+        "distance" : "76",
+        "operation" : "join",
+        "regions" : [
+          {
+            "x" : -3.1875,
+            "y" : 68.64583333333333
+          }
+        ],
+        "sketch" : "60385B00-6274-421E-A52F-E4CE5EA51207",
+        "symmetric" : true,
+        "taper" : "0",
+        "targets" : [
+          "C11728D4-708A-4BCD-B794-9BDC5076C41B"
+        ],
+        "type" : "extrude"
+      },
+      "name" : "Ledge",
+      "suppressed" : false
+    },
+    {
+      "id" : "0E2AE940-B86C-4C31-A4FB-3B9706FF47C7",
+      "kind" : {
+        "angle" : "60",
+        "bodies" : [
+
+        ],
+        "braces" : "automatic",
+        "faces" : [
+
+        ],
+        "gap" : "0.2",
+        "sideGap" : "0.4",
+        "spacing" : "8",
+        "thickness" : "0.8",
+        "toothSpacing" : "5",
+        "toothWidth" : "1",
+        "type" : "supports"
+      },
+      "name" : "Supports",
+      "suppressed" : false
+    }
+  ],
+  "formatVersion" : 1,
+  "name" : "Castle gate",
+  "parameters" : [
+
+  ],
+  "printer" : "bambu-a1-mini",
+  "units" : "mm"
+}

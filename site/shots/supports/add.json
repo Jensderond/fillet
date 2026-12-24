@@ -46,7 +46,8 @@
     },
     {
       "do": "tap",
-      "label": "Add supports"
+      "labelContains": "Add supports",
+      "type": "button"
     },
     {
       "do": "idle"
@@ -232,6 +233,114 @@
     {
       "do": "dump",
       "path": "scroll-6.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "scroll-7.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "scroll-7.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "scroll-8.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "scroll-8.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "scroll-9.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "scroll-9.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "scroll-10.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "scroll-10.txt"
     },
     {
       "do": "tap",

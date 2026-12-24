@@ -7,6 +7,8 @@
 //   .build/debug/fillet run site/shots/supports/wall-hook.js -o out.fillet -- fins tall a tall one without
 //                                                                                      pegs: its fins get tied
 //
+// The tall one would get braces too. It goes without, as its picture is about the ties between fins.
+//
 // fixtures.sh makes the guide's fixtures with it.
 const tall = args.includes("tall");
 const height = tall ? 72 : 40;  // of the arm's underside
@@ -45,6 +47,6 @@ fillet.hole({ name: "Screws", body: "Hook", preset: "m4-countersink", through_al
   points: tall ? [[0, 0, height + 20], [0, 0, 20]] : [[-29, 0, height + 7], [29, 0, height + 7]] });
 
 if (args.includes("fins")) {
-  const { supports } = fillet.supports({ name: "Supports 1" });
+  const { supports } = fillet.supports({ name: "Supports 1", ...(tall ? { braces: "off" } : {}) });
   print(`${supports.fins} fins with ${supports.teeth} teeth, up to ${supports.tallest_mm} mm, ${supports.unsupported_area_mm2} mm² without`);
 }

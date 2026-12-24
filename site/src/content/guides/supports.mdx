@@ -1,11 +1,11 @@
 ---
-title: "Hold up overhangs with snap-off fins"
+title: "Hold up overhangs and keep tall parts upright"
 short: "Supports"
 group: "Inspect & Print"
 order: 4
-blurb: "Stand thin fins under an overhang, print the part and snap them off by hand."
-lede: "Some parts hang in the air whichever way you turn them. Fillet can stand thin fins under them, as part of your design. They carry the overhang while it prints, and afterwards you snap them off by hand."
-summary: "The Supports step (tool strip, U, 'Add supports' under Next in the Print check or on a picked underside) stands snap-off fins under overhangs. First see if turning the part, a 45° chamfer or a bridge up to 8 mm does without. The panel: '13 fins carry 3 overhangs' with the weight they add, the teeth and the tallest fin; '2 left out' with the reason and Show; a list of overhangs ('Overhang at 20 mm, left', '3 fins, 0.8 g') with a switch each; tap a line to see it from below. Amber: no fins, or 'mm² still hangs' (Show in red). Tapping an underside or its fins switches it too. Values: Spacing 8 mm, Thickness 0.8 mm, Direction (automatic, across the slicer's bridging lines), Tooth width 1 mm, Tooth spacing 5 mm, Gap 0.2 mm (one layer of the print's layer height, two for PETG), Foot (automatic), Side gap 0.4 mm, Hold up from 60°. Export with 'Include supports' on and the slicer's own supports off. Snap off by rocking sideways; tall fins are tied in groups by small arches: outer fin first, foot outwards. A later step that changes the part: 'Supports 1 no longer fits', 'Refit after Hole 1'. Try it first: the calibration print in the repo (Benchmarks/supports/calibration). Limits: figures (from 30 fins the step says so), hollows, visible faces, textures. Numbers come from sliced files, not from prints."
+blurb: "Stand thin fins under an overhang, or braces against a part that falls over. Snap them off after printing."
+lede: "Some parts hang in the air whichever way you turn them. Others keep falling over while they print. Fillet can stand thin fins under the first and lean braces against the second, as part of your design. Afterwards you snap them off by hand."
+summary: "The Supports step (tool strip, U, 'Add supports' under Next in the Print check or on a picked underside) stands snap-off fins under overhangs. First see if turning the part, a 45° chamfer or a bridge up to 8 mm does without. The panel: '13 fins carry 3 overhangs' with the weight they add, the teeth and the tallest fin; '2 left out' with the reason and Show; a list of overhangs ('Overhang at 20 mm, left', '3 fins, 0.8 g') with a switch each; tap a line to see it from below. Amber: no fins, or 'mm² still hangs' (Show in red). Tapping an underside or its fins switches it too. My print keeps falling over: tall and thin, a small foot, or legs that stand loose until they meet high up. The Print check says 'Likely to tip over while it prints' or 'May tip over while it prints', with Show (a red ghost of what falls) and 'Add braces' under Next (with overhangs too 'Add supports: Fins, and braces if needed'); after that 'Should stay upright'. Automatic braces only on a printer whose bed moves back and forth (A1 mini, A1, MK4, Custom); on a still bed at most 'May tip over', with Add braces, and a message with Keep braces when you switch printers. Keep upright in the panel: Braces Automatic, On, Off; two bars, By itself and With braces, with a mark from where it should just hold. Calculated for PLA without a brim; nobody has printed these braces yet. Taking off: break the frame at its thin spots, push each brace sideways near its top, lift the frame away, never pull it straight off. Values: Spacing 8 mm, Thickness 0.8 mm, Direction (automatic, across the slicer's bridging lines), Tooth width 1 mm, Tooth spacing 5 mm, Gap 0.2 mm (one layer of the print's layer height, two for PETG), Foot (automatic), Side gap 0.4 mm, Hold up from 60°. Export with 'Include supports' on and the slicer's own supports off. Snap off by rocking sideways; tall fins are tied in groups by small arches: outer fin first, foot outwards. A later step that changes the part: 'Supports 1 no longer fits', 'Refit after Hole 1'. Try it first: the calibration print in the repo (Benchmarks/supports/calibration). Limits: figures (from 30 fins the step says so), hollows, visible faces, textures. Numbers come from sliced files, not from prints."
 related: ["print-check-and-export","selecting","section-view","timeline"]
 ---
 
@@ -21,7 +21,7 @@ Fins cost plastic, and each one leaves a row of small dots on the face it held. 
 | Is a narrow ceiling between two walls, up to 8 mm wide | Nothing. The printer bridges it. |
 | Has to stay as it is, such as a deep ledge or a wide ceiling | Add supports. |
 
-<Figure src="/screens/supports/check.png" phoneSrc="/screens/supports/check-phone.png" alt="A wall hook for headphones seen from below: a plate with a wide arm and a small peg on each side. The undersides of the arm and the pegs are red. The Print check warns about Overhangs, 1,893 mm² need supports, and offers Add supports under Next." caption="This wall hook needs them. On its back the lips would hang in the air, and on its side the arm and the pegs would." />
+<Figure src="/screens/supports/check.png" phoneSrc="/screens/supports/check-phone.png" alt="A wall hook for headphones seen from below: a plate with a wide arm and a small peg on each side. The undersides of the arm and the pegs are red. The Print check says Likely to tip over while it prints, and Overhangs, 1,893 mm² need supports. Under Next it offers Add supports: fins, and braces if needed." caption="This wall hook needs them. On its back the lips would hang in the air, and on its side the arm and the pegs would." />
 
 ## Add the fins
 
@@ -33,7 +33,7 @@ Make the fins last, when the part is finished. They're made to fit it.
 
 Fillet finds the overhangs of every body you can see. It chooses where the fins stand and which way they run. Under something round, such as a wheel or a belly, they stand in a star.
 
-<Figure src="/screens/supports/fins.png" phoneSrc="/screens/supports/fins-phone.png" alt="The wall hook with green fins under its arm and pegs. The Supports 1 inspector reads 13 fins carry 3 overhangs, 2 left out, and lists three overhangs, each with its switch on." caption="Seven fins under the arm, and three under each peg." />
+<Figure src="/screens/supports/fins.png" phoneSrc="/screens/supports/fins-phone.png" alt="The wall hook with green fins under its arm and pegs. The Supports 1 inspector reads Its fins should hold it upright, 13 fins carry 3 overhangs, 2 left out, and lists three overhangs, each with its switch on." caption="Seven fins under the arm, and three under each peg. They should also keep the hook upright." />
 
 You can also start from what you're looking at:
 
@@ -42,7 +42,7 @@ You can also start from what you're looking at:
 
 <Figure narrow caption="Add supports in the Print check, and after you tap an underside.">
   <div class="fig-duo">
-    <Shot src="/screens/supports/add-print-check.png" alt="The Print check: Fits the bed, Overhangs with a warning, Watertight, and Add supports under Next." />
+    <Shot src="/screens/supports/add-print-check.png" alt="The Print check: Fits the bed, Likely to tip over while it prints, Overhangs with a warning, Watertight, and Add supports under Next." />
     <Shot src="/screens/supports/add-underside.png" alt="The inspector for a flat face of 1400 mm². Under Next: Sketch on this face, Drill holes in this face, Lay flat on the bed and Add supports." />
   </div>
 </Figure>
@@ -51,6 +51,118 @@ The fins are a body of their own, shown in green in the view and in the browser.
 
 <Note>On a Mac, click where this guide says tap. **Design › Supports** starts the step too.</Note>
 
+## My print keeps falling over
+
+While a part prints, only its foot holds it. The nozzle bumps into it now and then, and a bed that moves back and forth shakes it. The higher the part gets, the harder that pulls on the foot, until it comes loose. It mostly happens to:
+
+- **Tall, thin parts**, such as a panel on its edge or a standing letter.
+- **Tall parts on a small foot**, such as a post.
+- **Legs that meet high up.** Until they do, each leg stands alone. The finished part would be steady, but a leg falls over halfway.
+
+The Print check follows your part as it grows. When something could fall, it says **Likely to tip over while it prints** or **May tip over while it prints**. Tap **Show** to see what would fall, and which way.
+
+<Figure src="/screens/supports/falls.png" phoneSrc="/screens/supports/falls-phone.png" alt="A toy castle gate on two thin legs. A red, see-through copy of one leg leans over. The Print check says Likely to tip over while it prints, one leg stands loose up to 62 mm, without a brim, and offers Add braces under Next." caption="Each leg of this toy gate stands loose until they meet, 62 mm up." />
+
+### Try this first
+
+Braces cost plastic and leave small dots on the sides they touch. On this gate they add about 9 g and 9 minutes, by Bambu Studio's estimate. So first see if you can do without.
+
+| Your print | Do this |
+| --- | --- |
+| Can lie on another side | [Lay the part flat](/guides/print-check-and-export/#lay-the-part-flat) on that side. |
+| Can have a wider foot | Make the foot wider. |
+| Comes loose in the first layers | Clean the bed. The shape isn't the problem. |
+| Only **may** tip over | Turn on a brim in your slicer: a thin edge around the foot that holds on to the bed. |
+| Has to stand as it is | Add braces. |
+
+The gate has to stand. Its ledge sticks out in front and behind, so on its back the legs would hang in the air.
+
+### Add braces
+
+Braces are upright plates that lean against both sides of the part. They hold on to it with small teeth, and low rails tie them together in one frame on the bed.
+
+1. In the Print check, tap **Add braces** under **Next**. When the part has overhangs too, tap **Add supports**: that makes fins, and braces if they're needed.
+2. Look at the frame from all sides. The panel says how many braces there are, how high they reach and what they weigh.
+3. Tap **Done**. The Print check now says **Should stay upright**.
+
+<Figure src="/screens/supports/braces.png" phoneSrc="/screens/supports/braces-phone.png" alt="The castle gate with a green triangular brace against the front and the back of each leg, all in one low frame on the bed. The Supports 1 inspector reads Fillet added 4 braces, without them it would likely tip over, and starts with Keep upright." caption="Two braces for each leg, one in front and one behind." />
+
+Fillet chooses where they stand: at each leg that stands loose, near both ends of the part, and at most 35 mm apart. They reach a bit over halfway up. Parts that stand close together, such as a row of letters, can share one frame. When the braces hold less firmly than Fillet aims for, the panel asks you to turn on a brim in your slicer too.
+
+Fins hold a part as well. When they do that firmly enough, it gets no braces.
+
+<Note>"Should" is all we can say. Nobody has printed these braces yet: how they hold and how they come off is calculated. A hand-made frame with these sizes held a tall, thin part in one print, and its teeth let go easily. Try one part before you print a whole set.</Note>
+
+### What your printer changes
+
+A bed that moves back and forth shakes the part. One that stays still, or only goes up and down, doesn't. So Fillet looks at the [printer you chose](/guides/print-check-and-export/#choose-your-printer):
+
+| Printer | What Fillet does |
+| --- | --- |
+| Bambu Lab A1 mini and A1, Prusa MK4: the bed moves back and forth. **Custom** counts as one of these. | Braces what's likely to tip over. |
+| Bambu Lab P1P, P1S, X1 Carbon, X1E and H2D, Prusa Core One: the bed stays still. | Makes no braces by itself. The Print check says **May tip over while it prints** at most, and offers **Add braces**. |
+
+Why the difference? Every print we know of, the ones that fell and the one that held, comes from a printer whose bed moves. On a bed that stays still braces are often not needed, but nobody has tested that. So there the choice is yours.
+
+When you switch to another printer, braces can go or come. Fillet tells you when they do. To have them on the new printer too, tap **Keep braces** in that message.
+
+### Turn braces on or off
+
+<div class="split">
+<div>
+
+Look for **Keep upright** in the panel.
+
+| Braces | What you get |
+| --- | --- |
+| **Automatic** | Braces for what's likely to tip over, on a printer whose bed moves. When you change the part, they come and go with it. |
+| **On** | Braces for every part that may tip over, also on a printer whose bed stays still. When none may, for all of them. |
+| **Off** | No braces. |
+
+The bars show how firmly the part stands by itself, and with braces. From the mark on it should just hold. That's calculated for PLA without a brim, and not tested in a print. Fillet can't see if you use a brim, if you print PETG, which sticks harder, or if your bed is dirty.
+
+</div>
+<Figure src="/screens/supports/panel-upright.png" alt="The Keep upright section of the inspector: Braces set to Automatic, with On and Off beside it. Below it two bars. By itself: Likely to tip over, short of the mark. With braces: Should hold, past the mark." />
+</div>
+
+**Add braces** picks the right one for you: **On** when a part only **may** tip over, **Automatic** when it's likely to. A step that only holds up **Picked** overhangs makes no braces until you choose **On**. A step in an older design has them off, so that design stays as it was. If its part may tip over, the Print check offers **Add braces to Supports 1**.
+
+### When braces can't help
+
+If a part can't get braces, Fillet says why, and what to do instead:
+
+| What's wrong | Do this |
+| --- | --- |
+| Something stands beside the part | Move the parts further apart. |
+| With braces it's too big for the bed | Lay it down, or choose a printer with a larger bed. |
+| Its texture is too deep | Leave the texture off the lower half, or let it stand out less than 0.6 mm. |
+| Fins stand where braces would, such as all around a mushroom's stem | Lay it down, or hold up fewer overhangs there. |
+| Its foot is too small, or a wide plate low on the part keeps braces away | Give it a wider foot, or lay it down. |
+
+When none of that is possible, turn on a brim in your slicer. And braces don't help on a dirty bed: the frame has to stick to it too.
+
+The Print check doesn't warn about everything. A thin stem on a wider foot stays on the bed, but its top sways. Try **On** for it. About parts and legs lower than 30 mm it says nothing, because they hardly sway.
+
+### Take the frame off
+
+Let the part cool down first. If there's a brim, take that off too. Braces come off before fins.
+
+<div class="split">
+<div>
+
+1. Break the frame at its thin spots. Push it outwards there, or twist a small screwdriver in the slit. If it has no thin spots, skip this step.
+2. Hold the part close to a brace, and push that brace sideways near its top until it cracks loose. If it doesn't give at once, rock it back and forth.
+3. Do the same with the other braces. After the last one, lift the frame away.
+4. Scrape the dots off with a knife.
+
+**Don't pull the frame straight off.** It can break the part.
+
+Do you have the print in your hand, and forgot how? Tap **Taking off** in the Print check.
+
+</div>
+<Figure src="/screens/supports/panel-frame.png" alt="Taking off, in the inspector: a drawing of a part with braces in a frame. Arrows marked 1 Snap point outwards at the thin spots in both short ends. Arrows marked 2 Push point sideways at the tops of the braces. An arrow straight away from the part is crossed out: Don't pull. Below it the same steps in words." caption="The drawing in the panel shows where to push." />
+</div>
+
 ## Read the panel
 
 The top of the inspector tells you what Fillet did.
@@ -58,6 +170,7 @@ The top of the inspector tells you what Fillet did.
 <div class="split">
 <div>
 
+- **Its fins should hold it upright.** By itself this hook would likely tip over while it prints. Its fins stand on the bed too, so it gets no braces. More in [My print keeps falling over](#my-print-keeps-falling-over).
 - **13 fins carry 3 overhangs.** Below it: the weight the fins add in PLA, the number of teeth that touch the part, and the tallest fin.
 - **2 left out.** Overhangs that print fine without fins, and why. Tap **Show** to see them. On this hook they're the tops of the screw holes: narrow enough to bridge.
 - **Overhang at 40 mm.** Each overhang has a line, with its height above the bed, its number of fins and their weight. Tap the line to see that overhang from below.
@@ -70,7 +183,7 @@ An amber triangle means there's something to check:
 Turn the part, or change its shape there. A chamfer often solves it.
 
 </div>
-<Figure src="/screens/supports/panel.png" alt="The top of the Supports inspector: 13 fins carry 3 overhangs, adds 9.8 g, 60 teeth, tallest 40 mm. 2 left out, they are narrow enough to bridge, with Show. Hold up: All overhangs. The list has Overhang at 20 mm, left, and Overhang at 20 mm, right, each with 3 fins, 0.8 g, and Overhang at 40 mm with 7 fins, 8.3 g. Below it, Hold up from 60°." caption="Every overhang has its own line and switch." />
+<Figure src="/screens/supports/panel.png" alt="The top of the Supports inspector: Its fins should hold it upright, without them it would likely tip over. 13 fins carry 3 overhangs, adds 9.8 g, 60 teeth, tallest 40 mm. 2 left out, they are narrow enough to bridge, with Show. Hold up: All overhangs. The list has Overhang at 20 mm, left, and Overhang at 20 mm, right, each with 3 fins, 0.8 g, and Overhang at 40 mm with 7 fins, 8.3 g." caption="Every overhang has its own line and switch." />
 </div>
 
 ## Choose which overhangs to hold up
@@ -81,7 +194,7 @@ A new step holds up everything that needs it. Take the fins away where you'd rat
 2. Changed your mind? Turn the switch on again, or tap the bare underside.
 3. To hold up everything again, tap **All overhangs**.
 
-<Figure src="/screens/supports/picked.png" phoneSrc="/screens/supports/picked-phone.png" alt="The wall hook with fins under the arm only. In the inspector, Hold up is set to Picked, 1 of 3 overhangs is held up, and the two at 20 mm are switched off and say Left without fins." caption="Only the arm gets fins. The two pegs are switched off." />
+<Figure src="/screens/supports/picked.png" phoneSrc="/screens/supports/picked-phone.png" alt="The wall hook with fins under the arm only. In the inspector, Hold up is set to Picked, 1 of 3 overhangs is held up, and the two at 20 mm are switched off and say Left without fins. At the top it says May tip over while it prints, stands loose until its fins reach it at 40 mm, with Add braces beside it." caption="Only the arm gets fins, and the two pegs go without. Now the hook may tip over, because its fins only reach it at 40 mm." />
 
 The setting also matters later. With **All overhangs**, overhangs that the part gets later are held up too. With **Picked**, only the ones you switched on.
 
@@ -160,15 +273,15 @@ How well a fin snaps off depends on your printer and your filament. So before a 
 
 ## Print the part
 
-The fins go along in the export, so your slicer doesn't have to add anything.
+The fins and braces go along in the export, so your slicer doesn't have to add anything.
 
-1. Tap the Export button in the toolbar. Check that **Include supports** has a tick, then tap **3MF**.
+1. Tap the Export button in the toolbar. Check that **Include supports** has a tick, then tap **3MF**. With braces it's called **Include braces**, or **Include fins and braces**.
 2. In your slicer, turn supports **off**. If they're on, it puts its own between the fins.
 3. Print with the layer height you set as the gap.
 
 <Figure src="/screens/supports/export-menu.png" maxWidth={440} alt="The Export menu: 3MF, STL and STEP. Below them, Turn the slicer's own supports off, and Include supports with a tick." caption="With Include supports off, you export the part alone." />
 
-Keep the part and its fins together as one object. If you split them in the slicer, it no longer sees that the overhang is held up.
+Keep the part and its supports together as one object. If you split them in the slicer, it no longer sees that the overhang is held up.
 
 This is what the wall hook takes in Bambu Studio, on an A1 mini with PLA and 0.2 mm layers:
 
@@ -183,7 +296,7 @@ This is what the wall hook takes in Bambu Studio, on an A1 mini with PLA and 0.2
 
 ## Snap the fins off
 
-Take the part off the bed and let it cool down.
+Take the part off the bed and let it cool down. If it has braces, [take their frame off](#take-the-frame-off) first.
 
 1. Hold the part in one hand and an outer fin in the other.
 2. Rock the fin sideways, about its top edge, until its teeth let go.
@@ -217,7 +330,7 @@ Supports is a step on the [timeline](/guides/timeline/). Change a parameter or a
 
 A step you add after the fins is different. The fins still fit the part as it was, so the Print check says **Supports 1 no longer fits**. Under **Next**, tap **Refit after** and the step's name. This moves the Supports step behind the new one, and the fins fit again.
 
-<Figure src="/screens/supports/stale.png" phoneSrc="/screens/supports/stale-phone.png" alt="The wall hook with a new hole through its arm. The Print check says Supports 1 no longer fits, Hole 1 came after it. Under Next it offers Refit after Hole 1." caption="A hole through the arm came after the fins. One tap puts it right." />
+<Figure src="/screens/supports/stale.png" phoneSrc="/screens/supports/stale-phone.png" alt="The wall hook with a new hole through its arm. The Print check says Supports 1 no longer fits, Hole 1 came after it, and that the hook is likely to tip over again. Under Next it offers Refit after Hole 1." caption="A hole through the arm came after the fins. One tap puts it right." />
 
 The same goes for a part you turn or move after you added the fins.
 
@@ -225,7 +338,7 @@ The same goes for a part you turn or move after you added the fins.
 
 - **Figures with many round overhangs.** A character with a chin, arms and folds needs a fence of fins. From 30 fins under such a shape, the step tells you that your slicer's tree supports probably suit it better.
 - **Hollows.** Fins can't come out of a closed space, or through a narrow neck. Fillet leaves such an overhang without fins and says so. Split the part instead.
-- **Faces that have to look perfect.** Turn them up or upright, so no fin touches them.
+- **Faces that have to look perfect.** Turn them up or upright, so no fin touches them. Braces leave dots on upright sides.
 - **Textured faces.** A texture can reach across the gap and stick to the fins. Leave it off the faces that need them.
 
 ## Questions and answers
@@ -236,6 +349,10 @@ The same goes for a part you turn or move after you added the fins.
   <QA q="My slicer still warns about an overhang.">Check that **Include supports** was on when you exported. Then open the Supports step and look for an amber triangle or a switch that's off.</QA>
   <QA q="The step says a fin stands on little.">Something starts in the air there, with too little room for a steady fin. It still gets one, because without it the spot fails for certain. Watch those layers while they print, or change the shape so that the spot rests on more.</QA>
   <QA q="Where did the fins go in my export?">You hid them. Turn on **Include supports** in the Export menu, and they show again.</QA>
+  <QA q="The Print check says my part may tip over, but it always prints fine.">Then leave it as it is. The warning is a careful guess for PLA without a brim, and you can export all the same.</QA>
+  <QA q="I only wanted fins. Why do I get braces too?">Because the part is likely to tip over, and your printer's bed moves. To print without them, open the Supports step and set **Braces** to **Off**.</QA>
+  <QA q="I chose another printer. Where did my braces go?">Its bed stays still, so Fillet makes no braces by itself. To have them all the same, open the Supports step and set **Braces** to **On**.</QA>
+  <QA q="Can I take away one brace?">No, they work as one frame. You can choose how high they reach and how far apart they stand, with **Brace height** and **Brace spacing** under **Keep upright**.</QA>
   <QA q="Can I round or drill a fin?">No. Fins change through their step. Tap one, then tap **Edit Supports 1**.</QA>
   <QA q="How do I get rid of the fins?">Delete the Supports step on the timeline. To print once without them, turn off **Include supports**.</QA>
 </FAQ>

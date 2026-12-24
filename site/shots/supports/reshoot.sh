@@ -1,7 +1,7 @@
 #!/bin/bash
 # Re-shoots every image in the guide that shows the Supports step, and publishes them:
 #
-#   site/shots/supports/reshoot.sh [simulator]          (1-4, default 4; about 8 minutes)
+#   site/shots/supports/reshoot.sh [simulator]          (1-4, default 4; about 9 minutes)
 #   site/shots/supports/reshoot.sh 4 add later          only these specs of this folder, then publish
 #
 # The Supports guide itself, the Print check's tour (it offers Add supports) and the window tour in
@@ -23,7 +23,7 @@ if [ $# -gt 0 ]; then
     site/shots/supports/publish.py
     exit
 fi
-for name in add pick tall later calibration; do shoot "supports/$name"; done
+for name in add pick fall tall later calibration; do shoot "supports/$name"; done
 site/shots/supports/publish.py
 shoot print-check-and-export/overhangs
 # The same crop as in print-check-and-export/crops.sh, whose other pictures don't show the step.

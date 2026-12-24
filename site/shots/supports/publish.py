@@ -59,7 +59,7 @@ def section(captures, out, first, after):
         a, b = find(capture, first), find(capture, after)
         if a and b and a[1] - 12 >= TOP and b[1] - 6 <= FOLD:
             return cut(capture, out, PANEL, a[1] - 12, RIGHT, b[1] - 6)
-    sys.exit(f"No capture shows all of “{first}” up to “{after}”: change the scroll steps in add.json")
+    sys.exit(f"No capture shows all of “{first}” up to “{after}”: change the scroll steps in the spec")
 
 
 def bottom(capture, label, **k):
@@ -78,14 +78,23 @@ cut("stale", "supports/stale.png", 0, TOP, RIGHT, BOTTOM, 1600)
 cut("stale", "supports/stale-phone.png", PANEL, TOP, RIGHT, bottom("stale", "Refit after…") + 16)
 
 # Where Add supports is.
-cut("check", "supports/add-print-check.png", PANEL, TOP, RIGHT, bottom("check", "Add supports") + 16)
+cut("check", "supports/add-print-check.png", PANEL, TOP, RIGHT, bottom("check", "Add supports…") + 16)
 cut("underside", "supports/add-underside.png", PANEL, TOP, RIGHT, bottom("underside", "Add supports") + 5)
 
 # The inspector in parts.
-scrolled = ["fins"] + [f"scroll-{n}" for n in range(1, 7)]
-cut("fins", "supports/panel.png", PANEL, TOP, RIGHT, need("fins", "Fins")[1] - 6)
+scrolled = ["fins"] + [f"scroll-{n}" for n in range(1, 11)]
+cut("fins", "supports/panel.png", PANEL, TOP, RIGHT, need("fins", "Hold up from")[1] - 14)
 section(scrolled, "supports/panel-fins.png", "Fins", "Snapping off")
 section(scrolled, "supports/panel-teeth.png", "Snapping off", "Standing")
+
+# A part that falls over, and its braces.
+cut("falls", "supports/falls.png", 0, TOP, RIGHT, BOTTOM, 1600)
+cut("falls", "supports/falls-phone.png", 300, 250, 900, 850)
+cut("braces", "supports/braces.png", 0, TOP, RIGHT, BOTTOM, 1600)
+cut("braces", "supports/braces-phone.png", 230, 270, 850, 890)
+scrolled = ["braces"] + [f"brace-scroll-{n}" for n in range(1, 6)]
+section(scrolled, "supports/panel-upright.png", "Keep upright", "Taking off")
+section(scrolled, "supports/panel-frame.png", "Taking off", "Brace height")
 
 # Close up: the teeth, tall fins from the side, and the calibration piece.
 cut("teeth", "supports/teeth.png", 0, 400, 925, 690, 1600)

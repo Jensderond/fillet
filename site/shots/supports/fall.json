@@ -1,0 +1,219 @@
+{
+  "start": {
+    "open": "Castle gate.fillet"
+  },
+  "fixture": "fixtures/Castle gate.fillet",
+  "orientation": "landscape",
+  "outDir": "../../../build/docs-shots/supports",
+  "steps": [
+    {
+      "do": "panel",
+      "name": "browser",
+      "show": false
+    },
+    {
+      "do": "mcp",
+      "tool": "set_view",
+      "arguments": {
+        "yaw": 52,
+        "pitch": 18,
+        "zoom": 1.15
+      }
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "tap",
+      "label": "Show"
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "screenshot",
+      "path": "falls.png"
+    },
+    {
+      "do": "dump",
+      "path": "falls.txt"
+    },
+    {
+      "do": "tap",
+      "label": "Add braces"
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "mcp",
+      "tool": "set_view",
+      "arguments": {
+        "yaw": 52,
+        "pitch": 20,
+        "zoom": 1.06
+      }
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "screenshot",
+      "path": "braces.png"
+    },
+    {
+      "do": "dump",
+      "path": "braces.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "brace-scroll-1.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "brace-scroll-1.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "brace-scroll-2.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "brace-scroll-2.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "brace-scroll-3.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "brace-scroll-3.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "brace-scroll-4.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "brace-scroll-4.txt"
+    },
+    {
+      "do": "drag",
+      "from": {
+        "x": 1090,
+        "y": 760
+      },
+      "to": {
+        "x": 1090,
+        "y": 520
+      },
+      "press": 0.05,
+      "velocity": 400,
+      "hold": 0.4
+    },
+    {
+      "do": "wait",
+      "seconds": 2.5
+    },
+    {
+      "do": "screenshot",
+      "path": "brace-scroll-5.png",
+      "settle": false
+    },
+    {
+      "do": "dump",
+      "path": "brace-scroll-5.txt"
+    },
+    {
+      "do": "tap",
+      "label": "Done"
+    },
+    {
+      "do": "idle"
+    },
+    {
+      "do": "screenshot",
+      "path": "braced.png"
+    },
+    {
+      "do": "dump",
+      "path": "braced.txt"
+    }
+  ]
+}

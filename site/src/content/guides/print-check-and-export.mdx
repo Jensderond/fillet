@@ -4,8 +4,8 @@ short: "Print check & export"
 group: "Inspect & Print"
 order: 3
 blurb: "Pick a printer, check the part and send it to your slicer."
-lede: "Fillet checks your part against your printer while you model: does it fit the bed, does it need supports, is it safe to slice. When it passes, export a 3MF and open it in your slicer."
-summary: "Choose a printer in the toolbar's printer menu: Bambu Lab A1 mini, A1, P1P, P1S, X1 Carbon, X1E and H2D, Prusa MK4 and Core One, or Custom. The bed is drawn to size. With nothing selected, the inspector's Print check shows: Fits the bed (with the size, 'Rotate 90° in the slicer', or 'too big'), Overhangs (area that needs supports, with Show, and Add supports under Next), Gentle overhangs (between the overhang angle and 60°), Carried by Supports, or No overhangs, Watertight (or the open/non-manifold edge counts), any failed steps, and Material (volume, solid PLA grams at 1.24 g/cm³, body count). The Overhangs toggle (tool strip, ⇧⌘O) tints overhangs red, and gentle ones amber. The threshold angle (35-60°, 45° by default) is in the printer menu. Lay flat: select the flat face that should touch the bed, then Lay flat (or the Next action); tap another flat face to change it. Lay flat is a timeline step. Export menu: 3MF (Bambu Studio, PrusaSlicer…; one object with a part per body, in mm, placed at the bed centre), STL or STEP. Only visible bodies are exported, and with a Supports step the menu has Include supports. Exports use fine tessellation (0.01 mm). On iPad, the system save sheet puts the file in Files, from where Bambu Handy or Studio picks it up. The Mac also has Open in Bambu Studio. Tips: chamfer bottom edges, and walls of 2-3 nozzle widths."
+lede: "Fillet checks your part against your printer while you model: does it fit the bed, does it stay upright, does it need supports, is it safe to slice. When it passes, export a 3MF and open it in your slicer."
+summary: "Choose a printer in the toolbar's printer menu: Bambu Lab A1 mini, A1, P1P, P1S, X1 Carbon, X1E and H2D, Prusa MK4 and Core One, or Custom. The bed is drawn to size. With nothing selected, the inspector's Print check shows: Fits the bed (with the size, 'Rotate 90° in the slicer', or 'too big'), Likely to / May tip over while it prints (only when something may; with Show, and Add braces under Next) or Should stay upright (by braces or fins, with Taking off), Overhangs (area that needs supports, with Show, and Add supports under Next), Gentle overhangs (between the overhang angle and 60°), Carried by Supports, or No overhangs, Watertight (or the open/non-manifold edge counts), any failed steps, and Material (volume, solid PLA grams at 1.24 g/cm³, body count). The Overhangs toggle (tool strip, ⇧⌘O) tints overhangs red, and gentle ones amber. The threshold angle (35-60°, 45° by default) is in the printer menu. Lay flat: select the flat face that should touch the bed, then Lay flat (or the Next action); tap another flat face to change it. Lay flat is a timeline step. Export menu: 3MF (Bambu Studio, PrusaSlicer…; one object with a part per body, in mm, placed at the bed centre), STL or STEP. Only visible bodies are exported, and with a Supports step the menu has Include supports. Exports use fine tessellation (0.01 mm). On iPad, the system save sheet puts the file in Files, from where Bambu Handy or Studio picks it up. The Mac also has Open in Bambu Studio. Tips: chamfer bottom edges, and walls of 2-3 nozzle widths."
 related: ["supports","fillet-chamfer-shell","section-view","files-and-icloud"]
 ---
 
@@ -17,6 +17,8 @@ Fillet checks your part against one printer's build volume. Pick yours first. Ne
 2. Choose your printer. Each one is listed with its build volume in mm.
 
 The bed in the viewport changes to the new size and is labelled with the printer's name. The printer is saved with the design, and Undo takes the change back.
+
+The printer also decides whether a tall part gets [braces](/guides/supports/#what-your-printer-changes) by itself. That happens when its bed moves back and forth, like the A1 mini's.
 
 | Printer | Build volume (mm) |
 | --- | --- |
@@ -35,30 +37,35 @@ When nothing is selected, the inspector on the right shows the **Print check**. 
 To see it, tap an empty part of the view, or tap **Clear selection** in the inspector.
 
 <Tour src="/screens/print-check-and-export/overhangs.png" width={1600} height={1005}
-  alt="A shelf bracket seen from below, with the underside of its shelf tinted red. The bed is labelled Bambu Lab A1 mini. The Print check in the inspector reads Fits the bed, 50 × 30 × 60 mm; Overhangs, 1,200 mm² need supports; and Watertight, Safe to slice. Under Next it offers Add supports. Material: Volume 30 cm³, PLA, solid 37.2 g, Bodies 1."
-  caption="A shelf bracket, printed upright. The shelf's flat underside needs supports."
+  alt="A shelf bracket seen from below, with the underside of its shelf tinted red. The bed is labelled Bambu Lab A1 mini. The Print check in the inspector reads Fits the bed, 50 × 30 × 60 mm; May tip over while it prints, 60 mm high on 300 mm² of bed, without a brim; Overhangs, 1,200 mm² need supports; and Watertight, Safe to slice. Under Next it offers Add supports. Material: Volume 30 cm³, PLA, solid 37.2 g, Bodies 1."
+  caption="A shelf bracket, printed upright. It may tip over on its small foot, and the shelf's flat underside needs supports."
   pins={[
-    { x: 92.4, y: 15.2, label: "Fits the bed", text: "The part's size, checked against your printer." },
-    { x: 92.4, y: 23.8, label: "Overhangs", text: "How much area needs supports. Show turns the view to it." },
-    { x: 92.4, y: 32.3, label: "Watertight", text: "The surface is closed, so the slicer can fill it." },
-    { x: 92.4, y: 47, label: "Add supports", text: "Stands thin fins under them that snap off by hand." },
-    { x: 87, y: 54.8, label: "Material", text: "Volume and the weight of a solid PLA print." },
+    { x: 92.4, y: 15.4, label: "Fits the bed", text: "The part's size, checked against your printer." },
+    { x: 92.4, y: 22.8, label: "May tip over", text: "The part is tall for its small foot. Show lets you see it fall." },
+    { x: 92.4, y: 37.9, label: "Overhangs", text: "How much area needs supports. Show turns the view to it." },
+    { x: 92.4, y: 46.4, label: "Watertight", text: "The surface is closed, so the slicer can fill it." },
+    { x: 92.4, y: 60.9, label: "Add supports", text: "Stands snap-off fins under the overhangs." },
+    { x: 87, y: 68.7, label: "Material", text: "Volume and the weight of a solid PLA print." },
     { x: 37.5, y: 32, label: "Overhang", text: "Show also turns faces that need supports red." },
   ]} />
 
-A green tick means the check passed. An amber triangle is a warning: the part prints, but not as well as it could. A red cross is a problem to fix before you export.
+A green tick means the check passed. A grey **i** is good to know. An amber triangle is a warning: the print may fail there, or come out rough. A red cross is a problem to fix before you export.
 
 | Check | What it tells you |
 | --- | --- |
 | **Fits the bed** | The size of everything you can see, in mm. If the part only fits turned 90° on the bed, it says **Rotate 90° in the slicer** in place of the size. If it doesn't fit either way, the size is followed by **is too big**. |
+| **Tipping over** | Only shown when a tall part, or one leg of it, could fall over while it prints: **Likely to tip over while it prints** or **May tip over while it prints**. Tap **Show** to see what would fall. After you [add braces](/guides/supports/#my-print-keeps-falling-over), or when fins hold the part, it says **Should stay upright**. **Taking off** shows how the braces come off after printing. |
 | **Overhangs** | The area that hangs in the air, such as **1,200 mm² need supports**. **Gentle overhangs** lean out less, and usually print without. With **No overhangs**, there's nothing to do. After you [add supports](/guides/supports/), it says **Carried by Supports**, or how much still hangs. |
 | **Watertight** | **Safe to slice** when every surface is closed. Otherwise it says **Not watertight** and counts the open or non-manifold edges. This mostly happens with imported STEP files. |
 | **Steps failed** | Only shown when a step on the timeline failed. Tap **Show** to open it. |
-| **Material** | The volume, the weight in PLA if printed solid, and the number of bodies. Snap-off fins have a weight of their own. |
+| **Material** | The volume, the weight in PLA if printed solid, and the number of bodies. Snap-off fins and braces have a weight of their own. |
 
 <Note>The weight assumes a solid print at 1.24 g/cm³. Your slicer's estimate will be lower, because it uses infill. Hidden bodies are left out of the size, overhang, watertight, volume and weight checks, but **Bodies** counts them too.</Note>
 
-<Callout guide="timeline" hash="fix-a-step-that-failed" text="A failed step is left out of the model. Fix it before you export." />
+<CardGrid>
+  <Callout guide="supports" hash="my-print-keeps-falling-over" title="My print keeps falling over" text="See why it happens, and let Fillet brace the part." />
+  <Callout guide="timeline" hash="fix-a-step-that-failed" text="A failed step is left out of the model. Fix it before you export." />
+</CardGrid>
 
 ## Find overhangs
 
@@ -89,7 +96,7 @@ A face counts as a gentle overhang when it leans more than the overhang angle aw
 
 ## Lay the part flat
 
-The side that touches the bed decides what needs supports. The bracket above has a shelf that hangs out in mid-air. Laid on its side, every face is a wall or rests on the bed, and it prints without supports.
+The side that touches the bed decides what needs supports, and how firmly the part stands. The bracket above has a shelf that hangs out in mid-air, and a small foot. Laid on its side, every face is a wall or rests on the bed. It prints without supports, and it stands firmly.
 
 1. Select the flat face that should touch the bed.
 2. Tap **Lay flat on the bed** in the inspector, or tap <Ui>Lay flat</Ui> in the tool strip.
@@ -106,7 +113,7 @@ The part turns over and lands on the bed. To try another side, tap a different f
 
 Lay flat is a step on the timeline, like any other. Tap its station to choose another face, or delete it to stand the part back up. Only a flat face can go on the bed.
 
-If something hangs in the air on every side, let Fillet stand snap-off fins under it.
+If something hangs in the air on every side, let Fillet stand snap-off fins under it. If the part has to stand up tall, let Fillet [brace it](/guides/supports/#my-print-keeps-falling-over).
 
 <CardGrid>
   <Callout guide="supports" />
@@ -141,7 +148,7 @@ When the Print check looks good, export the part. Tap the Export button in the t
 
 Only bodies you can see are exported. To export one part on its own, hide the others in the browser first.
 
-If your design has snap-off fins, the menu also has **Include supports**. With it on, the fins are part of the file, so turn your slicer's own supports off. With it off, you export the part alone, and your slicer has to hold the overhangs up. More in [Print the part](/guides/supports/#print-the-part).
+If your design has snap-off fins or braces, the menu also has **Include supports**, or **Include braces**. With it on, they are part of the file, so turn your slicer's own supports off. With it off, you export the part alone, and your slicer has to hold it up. More in [Print the part](/guides/supports/#print-the-part).
 
 Curves are exported finely, to within 0.01 mm, so holes and fillets come out smooth. A large part can take a moment. After you choose a format, the Export button shows a spinner until you can pick where to save the file.
 
@@ -162,6 +169,7 @@ Curves are exported finely, to within 0.01 mm, so holes and fillets come out smo
 
 <FAQ>
   <QA q="Why does the Print check say Rotate 90° in the slicer?">The part is longer than the bed in one direction but fits the other way round. Turn it 90° on the bed in your slicer.</QA>
+  <QA q="Why does my print keep falling over?">It's probably tall and stands on a small foot, or it has legs that only meet high up. [See what you can do](/guides/supports/#my-print-keeps-falling-over).</QA>
   <QA q="Why is my slicer's weight lower than Fillet's?">Fillet weighs the part as if it were printed solid. Your slicer prints the inside as infill, which uses less filament.</QA>
   <QA q="Why don't I see the Print check?">Something is selected, or a step is open. Tap **Done** or **Cancel**, then tap an empty part of the view.</QA>
   <QA q="Why is a body missing from my export?">It's hidden. Show it with its eye in the browser, then export again.</QA>

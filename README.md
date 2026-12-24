@@ -6,8 +6,9 @@ Fusion-style timeline, save as a normal `.fillet` file (Files / iCloud Drive), a
 export 3MF for Bambu Studio.
 
 When part of a design hangs in the air whichever way you turn it, Fillet stands thin fins under it that
-you snap off after printing. The part then prints with the slicer's own supports off. More in the guide:
-[Hold up overhangs with snap-off fins](https://fillet.jsdr.dev/guides/supports/).
+you snap off after printing. The part then prints with the slicer's own supports off. For a tall, thin part
+that may fall over while it prints, the same step makes braces, in a frame made to snap off by hand. More in the guide:
+[Hold up overhangs and keep tall parts upright](https://fillet.jsdr.dev/guides/supports/).
 
 ![Fillet on macOS in light and dark mode: a filleted bracket in the viewport, with the browser, print check and timeline](docs/screenshots/mac-light-dark.png)
 
@@ -180,9 +181,9 @@ changes in the app unless the agent names it. `scale_bodies` can scale along tur
 inspector then shows the turn under *Axes turned about*). `hole` takes screw presets (`"preset": "m3-clearance"`;
 M2–M6 clearance, counterbore, countersink, tap or heat-set insert); clearance fits add the design's `clearance`
 parameter (0.2 mm to start), so setting it once fits every screw hole to your printer. `supports` stands
-snap-off fins under overhangs and says, for each one, how many fins carry it or why it got none;
-`check_print` says whether anything still needs them, and `export` leaves the fins out with
-`supports: false` ([how the fins work](docs/snap-off-supports.md)).
+snap-off fins under overhangs and says, for each one, how many fins carry it or why it got none, and it
+can brace a part that may tip over; `check_print` says whether anything still needs that, and
+`export` leaves it all out with `supports: false` ([how the fins work](docs/snap-off-supports.md)).
 
 Faces and edges are picked by index or by a filter that survives renumbering, such as
 `{"created_by": "Join arm"}`: what that step made (here the seam the join left, ready to fillet).
@@ -246,7 +247,7 @@ FILLET_AUTOMATION=1 build/dd/Build/Products/Debug/Fillet.app/Contents/MacOS/Fill
 
 `FILLET_SCENARIO=selection` runs only the selection checks (tangent chains, loops, click and tap
 rules, window and crossing boxes); `FILLET_SCENARIO=featurePattern` only the feature pattern;
-`FILLET_SCENARIO=supports` only snap-off supports.
+`FILLET_SCENARIO=supports` only snap-off supports, `FILLET_SCENARIO=braces` only braces for a part that may tip over.
 `FILLET_SCENARIO=section` runs only Section view (picking a plane, pressing and dragging the arrow
 and a tilt grip as a pointer does, flip, typed values, 2D section view and Section only, Escape, off
 and on); add
