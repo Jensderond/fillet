@@ -1,7 +1,7 @@
 {
   "features" : [
     {
-      "id" : "FACF9C26-0759-4FB6-86F8-7CA298911506",
+      "id" : "EC97AE98-0AE0-49D2-BD58-C272C56685B4",
       "kind" : {
         "dimensions" : [
           "150.7",
@@ -28,7 +28,7 @@
       "suppressed" : false
     },
     {
-      "id" : "2A6F7AA8-9EE6-47CD-BA31-81A880DA35DB",
+      "id" : "66100A2F-9832-4890-AF72-50C93FF6DEF5",
       "kind" : {
         "dimensions" : [
           "24.7",
@@ -47,7 +47,7 @@
           "y" : "0"
         },
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "primitive"
       },
@@ -55,7 +55,7 @@
       "suppressed" : false
     },
     {
-      "id" : "06C696AF-34F3-4C1D-9519-51910953FBDD",
+      "id" : "6B404E0F-301D-4C81-84F6-22C8D09C337D",
       "kind" : {
         "dimensions" : [
           "24.7",
@@ -74,7 +74,7 @@
           "y" : "-8.5"
         },
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "primitive"
       },
@@ -82,7 +82,7 @@
       "suppressed" : false
     },
     {
-      "id" : "F5484870-1F25-40AC-8702-9B1470C8CDF2",
+      "id" : "FD3E4AF5-D058-4619-95BD-A7950565AABE",
       "kind" : {
         "dimensions" : [
           "24.7",
@@ -101,7 +101,7 @@
           "y" : "-8.5"
         },
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "primitive"
       },
@@ -109,7 +109,7 @@
       "suppressed" : false
     },
     {
-      "id" : "95B2CEC0-0B88-4CC2-8334-1A0AF0B9FEB2",
+      "id" : "CB95D48D-6E8F-482C-BF95-9A7039D613F9",
       "kind" : {
         "dimensions" : [
           "24.7",
@@ -128,7 +128,7 @@
           "y" : "-8.5"
         },
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "primitive"
       },
@@ -136,7 +136,7 @@
       "suppressed" : false
     },
     {
-      "id" : "6196F576-1F95-470D-9840-E2E32B85F1B6",
+      "id" : "F556B45A-73DA-4076-BB4A-101706C67772",
       "kind" : {
         "dimensions" : [
           "24.7",
@@ -155,7 +155,7 @@
           "y" : "-8.5"
         },
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "primitive"
       },
@@ -163,7 +163,7 @@
       "suppressed" : false
     },
     {
-      "id" : "D9428EB9-840A-4F4F-BA05-C2A5E1B06AC6",
+      "id" : "A183904A-A65D-49ED-A80C-95AFB4177296",
       "kind" : {
         "dimensions" : [
           "24.7",
@@ -182,7 +182,7 @@
           "y" : "8.5"
         },
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "primitive"
       },
@@ -190,7 +190,7 @@
       "suppressed" : false
     },
     {
-      "id" : "F5FB038B-3712-484C-A6B6-D25C2F54B08E",
+      "id" : "E05B4AF2-3A28-4BDC-9573-B07AFD4EC05B",
       "kind" : {
         "dimensions" : [
           "24.7",
@@ -209,7 +209,7 @@
           "y" : "8.5"
         },
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "primitive"
       },
@@ -217,7 +217,7 @@
       "suppressed" : false
     },
     {
-      "id" : "DF3FFC65-0749-4EAD-BF69-E42DE2B47007",
+      "id" : "5BE29926-9DAC-42E4-8EDA-A6090FFF65F2",
       "kind" : {
         "dimensions" : [
           "24.7",
@@ -236,7 +236,7 @@
           "y" : "8.5"
         },
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "primitive"
       },
@@ -244,7 +244,7 @@
       "suppressed" : false
     },
     {
-      "id" : "C9811FAF-C9D9-4C84-8018-BA29B6F074E0",
+      "id" : "C7112306-BEDB-480B-9142-BBE54064746E",
       "kind" : {
         "dimensions" : [
           "24.7",
@@ -263,7 +263,7 @@
           "y" : "8.5"
         },
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "primitive"
       },
@@ -271,7 +271,7 @@
       "suppressed" : false
     },
     {
-      "id" : "8C8A9FDE-7C84-4030-901C-20EEFEE5D3A7",
+      "id" : "7ED51BAE-BAE7-4DE5-A94E-1CB8011D631B",
       "kind" : {
         "plane" : {
           "offset" : "-63",
@@ -281,7 +281,7 @@
         "shapes" : [
           {
             "construction" : false,
-            "id" : "DB90D547-399B-4567-AFF9-ECE3194C8652",
+            "id" : "EC27F522-562B-4E5F-8DDC-0E366ADED56F",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -316,7 +316,7 @@
       "suppressed" : false
     },
     {
-      "id" : "52CD350A-48AF-4986-B243-7F33F8C7A626",
+      "id" : "DFB56397-838A-45CA-9B84-7E6402FCFEEB",
       "kind" : {
         "distance" : "24.7",
         "operation" : "join",
@@ -326,11 +326,11 @@
             "y" : 11.776656270102437
           }
         ],
-        "sketch" : "8C8A9FDE-7C84-4030-901C-20EEFEE5D3A7",
+        "sketch" : "7ED51BAE-BAE7-4DE5-A94E-1CB8011D631B",
         "symmetric" : true,
         "taper" : "0",
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "extrude"
       },
@@ -338,7 +338,7 @@
       "suppressed" : false
     },
     {
-      "id" : "807BBE3D-9763-4DBE-AAE0-13FC324620F9",
+      "id" : "00B9436D-EC26-4F81-8BFF-B5451A905CCE",
       "kind" : {
         "plane" : {
           "offset" : "15",
@@ -348,7 +348,7 @@
         "shapes" : [
           {
             "construction" : false,
-            "id" : "5E6BC740-AB3B-47A2-A413-1C877C3D886E",
+            "id" : "BA59EEB5-E5A5-4A5C-8F8B-FFA160CC0CC1",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -398,7 +398,7 @@
           },
           {
             "construction" : false,
-            "id" : "AEA97649-96C0-43DD-9A06-33360BBDA21B",
+            "id" : "2389EE29-DD65-4B48-AE27-6CD52FC57631",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -424,7 +424,7 @@
           },
           {
             "construction" : false,
-            "id" : "727D57BF-0A8C-42D6-A17D-88E95132480B",
+            "id" : "97017BBD-39B9-4535-85AD-5EF07F888196",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -466,7 +466,7 @@
           },
           {
             "construction" : false,
-            "id" : "DECB3447-1151-43EB-836D-6DF525E7C5B8",
+            "id" : "F2C9A2FF-FFD4-471A-9674-F089E3E2C0D3",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -492,7 +492,7 @@
           },
           {
             "construction" : false,
-            "id" : "6F0930EA-2073-49A8-BD41-529671CC6378",
+            "id" : "1D0E0513-E84C-48A7-B030-128A8D7164DA",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -518,7 +518,7 @@
           },
           {
             "construction" : false,
-            "id" : "6B2304D4-D970-4263-BCE8-F5F3F63608C8",
+            "id" : "F84FD3CC-42B2-49F5-89B5-DB5F8FE3A500",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -560,7 +560,7 @@
           },
           {
             "construction" : false,
-            "id" : "4831FC82-CD86-4654-83DC-6A35F640BD4D",
+            "id" : "E7329F66-8F1A-4DE0-9A91-486DA90185CB",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -586,7 +586,7 @@
           },
           {
             "construction" : false,
-            "id" : "9163A38E-FC84-4F79-8944-0340F86879C9",
+            "id" : "07991E9D-1B9C-48EB-8A78-7FAC4A3AC4AC",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -612,7 +612,7 @@
           },
           {
             "construction" : false,
-            "id" : "2348645B-8887-4854-9662-DA65CDDB43D2",
+            "id" : "16264695-EAA5-4DE9-BEF5-31650BB0B401",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -646,7 +646,7 @@
           },
           {
             "construction" : false,
-            "id" : "F8A37887-A689-4ECD-9FC8-3FB0961E45F8",
+            "id" : "5539EAF8-C934-4196-8808-19A947B31406",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -672,7 +672,7 @@
           },
           {
             "construction" : false,
-            "id" : "FE6DFA7E-B884-4A1A-8E52-C728588BD471",
+            "id" : "B43A7570-826C-48FC-848E-B473541CC051",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -698,7 +698,7 @@
           },
           {
             "construction" : false,
-            "id" : "27380BAA-6CAA-4CCD-B574-6BC68EB8EC29",
+            "id" : "1530115C-D3C9-45AB-BCE8-6FFD2C6F0BD9",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -736,7 +736,7 @@
           },
           {
             "construction" : false,
-            "id" : "47B35C95-80E8-4016-A6D5-9CE01C5056C1",
+            "id" : "E72825FF-12BA-4679-B827-3EADA5C905FB",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -762,7 +762,7 @@
           },
           {
             "construction" : false,
-            "id" : "A3421A38-8C31-4771-A6E9-F6D7F2B6005E",
+            "id" : "B50E256C-E91D-4F27-BB22-17C05BAA47FD",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -820,7 +820,7 @@
           },
           {
             "construction" : false,
-            "id" : "41272A62-867F-4752-9A7B-EA8B9B07BBB9",
+            "id" : "7A935462-7D84-4462-96E0-5305A7FDB253",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -870,7 +870,7 @@
           },
           {
             "construction" : false,
-            "id" : "D8BB7141-9D91-4FF7-A406-50FB2A758286",
+            "id" : "0D50241A-B221-44F0-8B78-FD7FDA4A7F4C",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -912,7 +912,7 @@
           },
           {
             "construction" : false,
-            "id" : "6F713E0D-1C1A-4FD2-83A8-7CF277ED133A",
+            "id" : "9F6C53B5-789E-470D-9C7C-9B360D1D3659",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -938,7 +938,7 @@
           },
           {
             "construction" : false,
-            "id" : "CAD3BDEE-EC77-4A09-9012-22E9D9705B37",
+            "id" : "4A6845BD-231F-4806-876A-F35F57C89454",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -964,7 +964,7 @@
           },
           {
             "construction" : false,
-            "id" : "659DCB80-870C-4564-B7FF-477A2A1236D0",
+            "id" : "169927B3-8CDA-46FF-AA35-CF7D0CD8940A",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1014,7 +1014,7 @@
           },
           {
             "construction" : false,
-            "id" : "F3109B58-8208-4A0D-B64B-CA115C02DE5C",
+            "id" : "1410CC65-7A49-4F92-9530-DE4E9B850820",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1064,7 +1064,7 @@
           },
           {
             "construction" : false,
-            "id" : "B15107EA-DB9F-4BAC-987A-2596CDF9215C",
+            "id" : "C80E222A-7FF7-411F-9F53-A88BBCF076A4",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1106,7 +1106,7 @@
           },
           {
             "construction" : false,
-            "id" : "3B67A7C7-CFC2-4670-A89C-025AC756E7F8",
+            "id" : "0AA973B7-F3A6-444A-9066-F5218BD0B68E",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1132,7 +1132,7 @@
           },
           {
             "construction" : false,
-            "id" : "F5819AD9-4DC5-49BA-B55B-7765E71B9A91",
+            "id" : "28133801-21A9-4ED7-9BC6-6BCB8E4BB6A1",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1158,7 +1158,7 @@
           },
           {
             "construction" : false,
-            "id" : "DA76BF15-601D-4EAC-BB7F-90531A2D8EE8",
+            "id" : "87BF1D3C-5CAA-4699-8D8C-A5F52FFE8F0F",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1212,7 +1212,7 @@
           },
           {
             "construction" : false,
-            "id" : "7460DBC6-63B6-4A6C-AE27-551E0725703C",
+            "id" : "4D402B1A-30B0-4EAF-89FB-A1AA6CCB3CC9",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1238,7 +1238,7 @@
           },
           {
             "construction" : false,
-            "id" : "8DE9DDB1-601E-45F6-A753-0037CF1FA439",
+            "id" : "D8BB4E12-5680-4F7A-824E-6CAA52341912",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1304,7 +1304,7 @@
           },
           {
             "construction" : false,
-            "id" : "7EC491A1-F55A-4C67-BFD3-F2FB93687032",
+            "id" : "A462E9E6-59E0-415E-9225-E19C2623E476",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1342,7 +1342,7 @@
           },
           {
             "construction" : false,
-            "id" : "60233CE7-8293-4F21-B7FA-666C2E6D69D9",
+            "id" : "DF3B9B4E-2B6E-4DEB-B82F-A701CD40C2F2",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1368,7 +1368,7 @@
           },
           {
             "construction" : false,
-            "id" : "DA525819-450B-4E82-AC01-C708614B8159",
+            "id" : "F863773A-EFF4-4C5C-AF7D-1075FBEA8972",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1426,7 +1426,7 @@
           },
           {
             "construction" : false,
-            "id" : "6981DACA-E942-4985-A9E8-69D0B835D150",
+            "id" : "D7BE2027-FE4B-4815-AB77-4CD936BD6052",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1484,7 +1484,7 @@
           },
           {
             "construction" : false,
-            "id" : "DBEC17B1-4177-475B-85FD-03BCA78E214A",
+            "id" : "D43CB01D-32CA-4E54-A738-B823867954BF",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1522,7 +1522,7 @@
           },
           {
             "construction" : false,
-            "id" : "62F46E1C-2E3B-4DE7-87C6-7C906AEFB0A0",
+            "id" : "1A78215F-670E-4A3E-A7B3-9D36CA9B2423",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1564,7 +1564,7 @@
           },
           {
             "construction" : false,
-            "id" : "C5A954A5-A7E1-49E2-B0E9-4A2F405CC9DD",
+            "id" : "54403D58-ABDC-4258-8FC5-D71B0660677E",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1595,7 +1595,7 @@
       "suppressed" : false
     },
     {
-      "id" : "763B632A-11A9-41B5-8F11-D4268327CAE4",
+      "id" : "10F0314C-5EF2-4674-84AE-1CC07FC075A7",
       "kind" : {
         "distance" : "-0.6",
         "operation" : "cut",
@@ -1693,11 +1693,11 @@
             "y" : 10.75
           }
         ],
-        "sketch" : "807BBE3D-9763-4DBE-AAE0-13FC324620F9",
+        "sketch" : "00B9436D-EC26-4F81-8BFF-B5451A905CCE",
         "symmetric" : false,
         "taper" : "0",
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "extrude"
       },
@@ -1705,7 +1705,7 @@
       "suppressed" : false
     },
     {
-      "id" : "3333622C-8F32-44A6-A2D6-F99BF53F63E3",
+      "id" : "514C09FC-45F6-4E9A-ACA8-E62609B60C66",
       "kind" : {
         "distance" : "-0.6",
         "operation" : "join",
@@ -1751,11 +1751,11 @@
             "y" : 9
           }
         ],
-        "sketch" : "807BBE3D-9763-4DBE-AAE0-13FC324620F9",
+        "sketch" : "00B9436D-EC26-4F81-8BFF-B5451A905CCE",
         "symmetric" : false,
         "taper" : "0",
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "extrude"
       },
@@ -1763,7 +1763,7 @@
       "suppressed" : false
     },
     {
-      "id" : "EE31D539-F7DE-4F30-840C-5840C92BC907",
+      "id" : "64B5659F-C7C5-40C2-89C4-5E0506B4350E",
       "kind" : {
         "plane" : {
           "offset" : "39",
@@ -1773,7 +1773,7 @@
         "shapes" : [
           {
             "construction" : false,
-            "id" : "7408963B-5B26-453E-A358-426108B044CA",
+            "id" : "62F617DE-B94B-430C-946D-49AE7D086C6D",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1807,7 +1807,7 @@
           },
           {
             "construction" : false,
-            "id" : "7C8E14A6-9B41-4BAE-80A7-8579A62C9607",
+            "id" : "85AEA579-1F00-4561-BB67-AA316BEC92D1",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1833,7 +1833,7 @@
           },
           {
             "construction" : false,
-            "id" : "5341502B-9E2E-4533-9B45-8A3067A207EB",
+            "id" : "8B1B3F25-58A0-481C-B78F-44B46BE7C7DB",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1875,7 +1875,7 @@
           },
           {
             "construction" : false,
-            "id" : "F14566B5-FD4C-4F1B-A2EB-641545D2995B",
+            "id" : "0608D627-7CAC-473D-9EB1-0847984D3717",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1901,7 +1901,7 @@
           },
           {
             "construction" : false,
-            "id" : "B6D45ED6-297D-461E-B1A6-9059D0A0A05C",
+            "id" : "824FA5D2-4070-4A02-9FB3-139F376E15B4",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -1964,7 +1964,7 @@
       "suppressed" : false
     },
     {
-      "id" : "15A1A35B-830A-48AB-A774-4AF876EA5EA2",
+      "id" : "494D9F00-4A03-48C2-8A3E-29AE60F07E96",
       "kind" : {
         "distance" : "-0.6",
         "operation" : "cut",
@@ -1986,11 +1986,11 @@
             "y" : -10.75
           }
         ],
-        "sketch" : "EE31D539-F7DE-4F30-840C-5840C92BC907",
+        "sketch" : "64B5659F-C7C5-40C2-89C4-5E0506B4350E",
         "symmetric" : false,
         "taper" : "0",
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "extrude"
       },
@@ -1998,7 +1998,7 @@
       "suppressed" : false
     },
     {
-      "id" : "6ADF904E-494E-48BE-AD02-EB3449D769D2",
+      "id" : "7E7EB86E-491E-435B-8BA2-0B437E04AD2F",
       "kind" : {
         "distance" : "-0.6",
         "operation" : "join",
@@ -2008,11 +2008,11 @@
             "y" : -9
           }
         ],
-        "sketch" : "EE31D539-F7DE-4F30-840C-5840C92BC907",
+        "sketch" : "64B5659F-C7C5-40C2-89C4-5E0506B4350E",
         "symmetric" : false,
         "taper" : "0",
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "extrude"
       },
@@ -2020,7 +2020,7 @@
       "suppressed" : false
     },
     {
-      "id" : "D8FE1BC9-02ED-4DFD-99C1-1F1EAECD3C77",
+      "id" : "BD551312-C40D-4B4C-BD4D-AAA572B36F08",
       "kind" : {
         "plane" : {
           "offset" : "21",
@@ -2030,7 +2030,7 @@
         "shapes" : [
           {
             "construction" : false,
-            "id" : "DC0793C8-B3F5-4068-9EB8-2AE6B425492A",
+            "id" : "FABCF5AD-800C-48BD-B548-A5DED2582068",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -2088,7 +2088,7 @@
           },
           {
             "construction" : false,
-            "id" : "FEDA19DE-6514-4697-9E15-7938E857A3D4",
+            "id" : "C44A79BD-9800-4DA1-ADFA-31251705C919",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -2130,7 +2130,7 @@
           },
           {
             "construction" : false,
-            "id" : "F8DF0BEC-DE95-403E-968E-2BEFE98B2225",
+            "id" : "154F9A38-2154-4297-B447-BCDF21F39F7A",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -2172,7 +2172,7 @@
           },
           {
             "construction" : false,
-            "id" : "FADABDA0-114C-41C9-BDD5-145A4B5EC986",
+            "id" : "DFA931E6-E3EB-4507-859F-C78CE55896B9",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -2198,7 +2198,7 @@
           },
           {
             "construction" : false,
-            "id" : "CE36DE73-A987-4AC2-9345-0DAB964CA6FE",
+            "id" : "13200C81-023D-4945-9296-86AFAFBCC321",
             "kind" : {
               "closed" : true,
               "type" : "polyline",
@@ -2261,7 +2261,7 @@
       "suppressed" : false
     },
     {
-      "id" : "28D3F748-878F-43A9-9E1D-67504419C3E9",
+      "id" : "FFF2E106-0873-4369-9C2A-B0F8955B001B",
       "kind" : {
         "distance" : "-0.6",
         "operation" : "cut",
@@ -2283,11 +2283,11 @@
             "y" : 10.75
           }
         ],
-        "sketch" : "D8FE1BC9-02ED-4DFD-99C1-1F1EAECD3C77",
+        "sketch" : "BD551312-C40D-4B4C-BD4D-AAA572B36F08",
         "symmetric" : false,
         "taper" : "0",
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "extrude"
       },
@@ -2295,7 +2295,7 @@
       "suppressed" : false
     },
     {
-      "id" : "9E3EA21E-7841-49F0-B31E-99DF1569226A",
+      "id" : "B072DEBC-B270-4217-8C45-15A69A5FED72",
       "kind" : {
         "distance" : "-0.6",
         "operation" : "join",
@@ -2305,11 +2305,11 @@
             "y" : 9
           }
         ],
-        "sketch" : "D8FE1BC9-02ED-4DFD-99C1-1F1EAECD3C77",
+        "sketch" : "BD551312-C40D-4B4C-BD4D-AAA572B36F08",
         "symmetric" : false,
         "taper" : "0",
         "targets" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
         "type" : "extrude"
       },
@@ -2317,15 +2317,16 @@
       "suppressed" : false
     },
     {
-      "id" : "D6961012-3524-4E37-8042-518142AE9B46",
+      "id" : "7443DA03-8791-4685-B500-900551D6B0F9",
       "kind" : {
         "angle" : "60",
         "bodies" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
+        "braces" : "automatic",
         "faces" : [
           {
-            "body" : "FACF9C26-0759-4FB6-86F8-7CA298911506",
+            "body" : "EC97AE98-0AE0-49D2-BD58-C272C56685B4",
             "signature" : {
               "area" : 296.3999999999999,
               "centroid" : {
@@ -2359,15 +2360,16 @@
       "suppressed" : false
     },
     {
-      "id" : "E5F2BF21-0879-466D-9E45-195807480081",
+      "id" : "CBB02A79-B988-453B-BFE2-4064B0218B9D",
       "kind" : {
         "angle" : "60",
         "bodies" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
+        "braces" : "automatic",
         "faces" : [
           {
-            "body" : "FACF9C26-0759-4FB6-86F8-7CA298911506",
+            "body" : "EC97AE98-0AE0-49D2-BD58-C272C56685B4",
             "signature" : {
               "area" : 296.40000000000003,
               "centroid" : {
@@ -2401,15 +2403,16 @@
       "suppressed" : false
     },
     {
-      "id" : "FD36FB33-A327-46D9-A632-87FEBA8F77CD",
+      "id" : "72D54F25-E4A0-4ECF-B4E7-B1FFBD30B69D",
       "kind" : {
         "angle" : "60",
         "bodies" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
+        "braces" : "automatic",
         "faces" : [
           {
-            "body" : "FACF9C26-0759-4FB6-86F8-7CA298911506",
+            "body" : "EC97AE98-0AE0-49D2-BD58-C272C56685B4",
             "signature" : {
               "area" : 296.40000000000003,
               "centroid" : {
@@ -2443,15 +2446,16 @@
       "suppressed" : false
     },
     {
-      "id" : "FA09A9EF-B167-4854-B935-329D7E1EFF87",
+      "id" : "306A6727-1705-4EAC-84C2-7A875D5FDC6F",
       "kind" : {
         "angle" : "60",
         "bodies" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
+        "braces" : "automatic",
         "faces" : [
           {
-            "body" : "FACF9C26-0759-4FB6-86F8-7CA298911506",
+            "body" : "EC97AE98-0AE0-49D2-BD58-C272C56685B4",
             "signature" : {
               "area" : 296.3999999999999,
               "centroid" : {
@@ -2485,15 +2489,16 @@
       "suppressed" : false
     },
     {
-      "id" : "FA816D2E-006F-4C4B-8BE1-BC40144372FE",
+      "id" : "D061A47A-03E6-42E6-93B2-AB1582E163E3",
       "kind" : {
         "angle" : "60",
         "bodies" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
+        "braces" : "automatic",
         "faces" : [
           {
-            "body" : "FACF9C26-0759-4FB6-86F8-7CA298911506",
+            "body" : "EC97AE98-0AE0-49D2-BD58-C272C56685B4",
             "signature" : {
               "area" : 296.3999999999999,
               "centroid" : {
@@ -2527,15 +2532,16 @@
       "suppressed" : false
     },
     {
-      "id" : "FFA845A2-839A-4F33-A915-416F6A2E51CC",
+      "id" : "1BE7F77E-F55C-4E19-B9EE-CB832CA39FC4",
       "kind" : {
         "angle" : "60",
         "bodies" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
+        "braces" : "automatic",
         "faces" : [
           {
-            "body" : "FACF9C26-0759-4FB6-86F8-7CA298911506",
+            "body" : "EC97AE98-0AE0-49D2-BD58-C272C56685B4",
             "signature" : {
               "area" : 296.40000000000003,
               "centroid" : {
@@ -2569,15 +2575,16 @@
       "suppressed" : false
     },
     {
-      "id" : "7F0DFF8F-A1BB-42FC-AFE2-88BC2ADE0897",
+      "id" : "C6C95D9E-E01B-4608-9686-3C48EDE69E07",
       "kind" : {
         "angle" : "60",
         "bodies" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
+        "braces" : "automatic",
         "faces" : [
           {
-            "body" : "FACF9C26-0759-4FB6-86F8-7CA298911506",
+            "body" : "EC97AE98-0AE0-49D2-BD58-C272C56685B4",
             "signature" : {
               "area" : 296.40000000000003,
               "centroid" : {
@@ -2611,15 +2618,16 @@
       "suppressed" : false
     },
     {
-      "id" : "EC355AF0-37F7-454D-AB29-9398C256FC3B",
+      "id" : "63EFE680-B79D-493B-967C-191081FBB232",
       "kind" : {
         "angle" : "60",
         "bodies" : [
-          "FACF9C26-0759-4FB6-86F8-7CA298911506"
+          "EC97AE98-0AE0-49D2-BD58-C272C56685B4"
         ],
+        "braces" : "automatic",
         "faces" : [
           {
-            "body" : "FACF9C26-0759-4FB6-86F8-7CA298911506",
+            "body" : "EC97AE98-0AE0-49D2-BD58-C272C56685B4",
             "signature" : {
               "area" : 315.4222917618604,
               "centroid" : {
@@ -2659,7 +2667,7 @@
     {
       "comment" : "Layer height in the slicer; the gap follows it",
       "expression" : "0.2",
-      "id" : "52ACF9A6-D06F-42FA-85CF-B8118EB3FEDB",
+      "id" : "E12CD74E-137B-48EC-9225-F8D13AEA9544",
       "name" : "layer"
     }
   ],
