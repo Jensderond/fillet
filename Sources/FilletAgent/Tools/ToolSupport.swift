@@ -712,7 +712,7 @@ enum Describe {
                 return "\(value.argument)=\(expr)"
             }
             return "fins every \(s.spacing) under \(overhangs)\(on.isEmpty ? "" : " of " + on.map(body).joined(separator: ", "))"
-                + (changed.isEmpty ? "" : ", " + changed.joined(separator: " "))
+                + (changed.isEmpty ? "" : ", " + changed.joined(separator: " ")) + (s.braces == .automatic ? "" : ", braces \(s.braces.rawValue)")
         case .unknown(let t, _): return "unsupported \(t)"
         }
     }

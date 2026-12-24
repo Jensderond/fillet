@@ -41,6 +41,7 @@ for (const o of check.overhangs ?? []) print(`${o.body}, face ${o.face}: ${o.are
 
 - `watertight` must be true. When it isn't, a step left a gap: render the design after each step to find it.
 - `needs_supports` is the verdict on overhangs, and `next` says what to do. `open_overhang_area_mm2` is what leans out more than 60° from upright with nothing under it: aim for 0. `overhangs` says where: the faces, with their angle (90° is a flat ceiling) and middle, the ones that need something first. Turn the part, or add a chamfer under the ledge. If neither works, stand snap-off fins under it with `supports`: the `supports` guide shows how.
+- `may_tip_over` means that a tall, thin part, or a leg that only meets the rest high up, may fall over while it prints, calculated without a brim. Lay it another way, give it a wider foot, or let a `supports` step brace it. `tipping` says which part, and `next` what to do.
 - `gentle_overhang_area_mm2` leans out between 45° and 60°, like most chamfers and countersinks. It usually prints without supports, a bit rougher from below.
 - `pla_grams` is for a solid part. With infill the slicer's number is much lower.
 - `lowest_z` should be 0. A part that floats or sinks was placed wrong.

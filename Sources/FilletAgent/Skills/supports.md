@@ -1,11 +1,11 @@
 ---
 name: supports
-description: Snap-off fins under overhangs you can't design away. When to use them, how to check them, and slicing with supports off.
+description: Snap-off fins under overhangs you can't design away, and braces for a part that may tip over. When to use them, how to check them, and slicing with supports off.
 ---
 
 # Snap-off supports
 
-`supports` stands thin fins under a part's overhangs. They hold on by small teeth, carry the overhang while it prints, and break off by hand. The part then prints with the slicer's own supports off.
+`supports` stands thin fins under a part's overhangs. They hold on by small teeth, carry the overhang while it prints, and break off by hand. The part then prints with the slicer's own supports off. A part that is likely to fall over while it prints gets braces from the same step: see **Keep it upright**.
 
 ## First try to do without
 
@@ -86,6 +86,43 @@ print(check.needs_supports, check.next ?? "nothing left to do");
 - `fins_left_out` names fins that are hidden or that you didn't name: they hold nothing up.
 - No warning in the slicer proves little. Bambu Studio only looks at the corners of an overhang, so it says nothing about a wide bridge or a slope, with or without fins.
 
+## Keep it upright
+
+A tall part on a small foot can come loose and fall over, and so can one leg of an arch before it meets the other. `check_print` says so with `may_tip_over`. Lay the part flat or widen its foot if you can. If it has to stand like that, brace it:
+
+```js
+fillet.primitive({ name: "Nameplate", kind: "box", dimensions: { width: 70, depth: 4, height: 80 }, at: [0, 0, 0] });
+print(fillet.check_print().next);
+const { supports: step } = fillet.supports({ name: "Fins" });
+for (const b of step.bracing)
+  print(`${b.bodies}: holds ${b.hold} times over by itself, ${b.hold_with_braces ?? "no braces"} with ${b.braces} braces`);
+print(fillet.check_print().may_tip_over);
+```
+
+Braces are upright plates against the part's sides, tied together by low rails on the bed. They touch it with small teeth. Parts close together, like letters in a row, may share one frame. With them a part *should* hold: that is calculated for PLA without a brim, and not tested in a print. Say it like that to the user, and don't promise that a print stays up.
+
+- `braces: "automatic"`, the default, makes them when a part is *likely* to tip. When `check_print` says it is only `possible`, `braces: "on"` braces it too, and leaves alone what stands firmly. When nothing in the step may tip, `on` braces all of it. A step from an older design has them off: `fillet.edit_feature({ feature: "Fins", changes: { kind: { braces: "on" } } })`.
+- It goes by the printer. A bed that moves back and forth shakes a print the most: an A1 mini, an A1 or a Prusa MK4. On a printer whose bed stays still, such as a P1S, an X1 Carbon or an H2D, `automatic` makes no braces, and `check_print` says no more than that the part may tip over. Braces are often not needed there, but nobody has tested that, so leave it to the user. `braces: "on"` makes the same ones on every printer.
+- Fins hold a part too, from where they reach it. When that is enough it gets no braces: `check_print` then says `held_by_fins`.
+- With `faces` picked a step makes only what you name: say `braces: "on"` as well.
+- `no_braces` says why a part got none. Each reason has its own way out, and `check_print` names it in `next`:
+
+| It | Do this |
+| --- | --- |
+| has something beside it | `move_bodies`: put the parts further apart |
+| leaves no room on the bed | `lay_flat`, or a printer with a larger bed |
+| has a texture too deep | Leave the texture off the lower half, or let it stand out less than 0.6 mm. |
+| has fins where braces would stand | `lay_flat`, or hold up fewer overhangs there with `faces` |
+| has no upright side, too small a foot, or a foot in the way | A wider foot, or `lay_flat` |
+
+- When that's no option either, tell the user to turn on a brim in the slicer. Fillet makes none.
+- `brace_height` and `brace_spacing` change how high they reach and how far apart they stand. Leave them out first. `typed_height_mm` next to a lower `reach_mm` means that the part goes no higher.
+- When the step warns that braces hold less firmly than Fillet aims for, tell the user to turn on a brim too.
+- `other_side` says why braces stand on one side only. That is fine as long as the step has no warning about it.
+- Lay the part where you want it on the bed before you add them.
+
+Trust the order of two `hold`s more than their size. Two things `check_print` leaves out: what stands loose to less than 30 mm, and a thin stem on a wide foot, which doesn't come loose but sways. `braces: "on"` can steady that stem, unless its foot keeps braces too far away.
+
 ## Slice and break off
 
 Export a 3MF and tell the user three things:
@@ -94,7 +131,7 @@ Export a 3MF and tell the user three things:
 2. Print with layers as high as `gap`: 0.2 mm unless you changed it.
 3. Keep the design one object. On its own the part gets an overhang warning.
 
-Then tell them how the fins come off. Loose fins: rock each one sideways until its teeth let go. Tied fins: start with the outer one and pull its foot outward, away from the others; the arches let go one by one. Scrape off the dots with a knife.
+Then tell them how it comes off. Braces first. Break the frame at its thin spots: push it outwards there, or twist a small screwdriver in the slit. Hold the part close to a brace and push that brace sideways near its top until it cracks loose, back and forth if it doesn't give at once. After the last one, lift the frame away. Don't pull the frame straight off: that takes about ten times the force and can break the part. This is calculated, nobody has tried it yet. The app shows it in the print check, under **Taking off**. Loose fins: rock each one sideways until its teeth let go. Tied fins: start with the outer one and pull its foot outward, away from the others; the arches let go one by one. Scrape off the dots with a knife.
 
 `export` with `supports: false` writes the part without fins, for someone who wants the slicer's supports instead. When you name `bodies` to export or check, name the fins too, or they stay behind.
 

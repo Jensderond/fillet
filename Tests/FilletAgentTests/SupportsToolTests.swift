@@ -94,6 +94,36 @@ struct SupportsToolTests {
         #expect(await c.workspace.evaluated().bodies.first?.lastFeature == c.workspace.document.features[1].id)
     }
 
+    /// Where the bed stays still a part gets no braces by itself, and the answers say why.
+    @Test func saysWhatThePrintersBedHasToDoWithBraces() async throws {
+        for printer in [PrinterPreset.bambuA1Mini, .bambuP1S] {
+            let c = Client()
+            try await c.ok("new_design", ["printer": .string(printer.id), "replace_current": true])
+            try await c.ok("primitive", ["kind": "box", "dimensions": [60, 3, 70], "name": "Plate"])
+            let part = try #require(try await c.ok("supports")["supports"]?["bracing"]?.array?.first)
+            #expect((part["braces"]?.int ?? 0 > 0) == printer.bedMoves)
+            #expect(part["no_braces"]?.string == (printer.bedMoves ? nil : "this printer's bed stays still, so braces are often not needed: set `braces` to on to have them"))
+            let on = try await c.ok("supports", ["name": "Supports 1", "replace": true, "braces": "on"])
+            #expect(on["supports"]?["bracing"]?.array?.first?["braces"]?.int ?? 0 > 0)
+        }
+    }
+
+    /// A file takes a word for `braces` that it doesn't know for off. An agent that writes one hears about it.
+    @Test func refusesAWordForBracesItDoesntKnow() async throws {
+        let c = try await shelf()
+        try await c.ok("supports", ["name": "Fins", "braces": "on"])
+        for wrong: JSONValue in ["auto", "On", "sometimes", true, 1] {
+            let answer = try await c.call("edit_feature", ["feature": "Fins", "changes": ["kind": ["braces": wrong]]])
+            #expect(answer.isError && answer.text.contains("automatic, on or off"), "\(wrong): \(answer.text)")
+            #expect(try step(c).braces == .on)
+        }
+        #expect(try await c.call("supports", ["name": "More", "braces": "auto"]).isError)
+        for (word, braces): (JSONValue, Supports.Braces) in [("off", .off), (nil, .automatic), ("on", .on)] {
+            try await c.ok("edit_feature", ["feature": "Fins", "changes": ["kind": ["braces": word]]])
+            #expect(try step(c).braces == braces)
+        }
+    }
+
     @Test func passesValuesOnAsNumbersOrExpressions() async throws {
         let c = try await shelf()
         try await c.ok("set_parameter", ["name": "layer", "expression": 0.2])
@@ -426,6 +456,117 @@ struct SupportsReportingTests {
         try await c.ok("supports", ["name": "Under the bar"])
         let after = try await c.ok("check_print")
         #expect(after["overhang_angle"] == 60 && after["open_overhang_area_mm2"] == 0 && after["gentle_overhang_area_mm2"] == 0)
+    }
+
+    /// A tall, thin part: the check says that it is likely to fall over and how to keep it up, with a new
+    /// step or in the one that is there, and once braces hold it, by which step. Never about a cube.
+    @Test func thePrintCheckSaysWhatMayTipOver() async throws {
+        let c = Client()
+        try await c.ok("primitive", ["kind": "box", "dimensions": [20, 20, 20], "at": [60, 0, 0], "name": "Cube"])
+        let cube = try await c.ok("check_print")
+        #expect(cube["may_tip_over"] == false && cube["tipping"] == nil && cube["tipping_note"] == nil && cube["next"] == nil)
+
+        try await c.ok("primitive", ["kind": "box", "dimensions": [60, 3, 80], "at": [0, 0, 0], "name": "Plate"])
+        let bare = try await c.ok("check_print")
+        #expect(bare["may_tip_over"] == true && bare["needs_supports"] == false)
+        let part = try #require(bare["tipping"]?.array?.first)
+        #expect(bare["tipping"]?.array?.count == 1 && part["bodies"] == ["Plate"] && part["risk"] == "likely" && part["braced_by"] == nil)
+        #expect(part["hold"]?.number ?? 9 < 0.7 && part["bed_contact_mm2"] == 180)
+        #expect(bare["next"]?.string?.contains("“Plate”") == true && bare["next"]?.string?.contains("`supports`") == true)
+
+        // A step without braces, as in a design from before there were any.
+        try await c.ok("supports", ["name": "Fins", "braces": "off"])
+        let off = try await c.ok("check_print")
+        #expect(off["may_tip_over"] == true && off["next"]?.string?.contains("`edit_feature` “Fins”") == true)
+        try await c.ok("edit_feature", ["feature": "Fins", "changes": ["kind": ["braces": "on"]]])
+        let held = try await c.ok("check_print")
+        #expect(held["may_tip_over"] == false && held["next"] == nil && held["needs_supports"] == false)
+        let braced = try #require(held["tipping"]?.array?.first)
+        #expect(braced["braced_by"] == "Fins" && braced["risk"] == nil && braced["hold_with_braces"]?.number ?? 0 > 3)
+
+        // Calculated, and no more than that.
+        #expect(held["tipping_note"]?.string?.contains("not tested in a print") == true && held["tipping_note"]?.string?.contains("should hold") == true)
+
+        // Hidden or not named they hold nothing.
+        let alone = try await c.ok("check_print", ["bodies": ["Plate"]])
+        #expect(alone["may_tip_over"] == true && alone["fins_left_out"] == ["Fins"] && alone["next"]?.string?.contains("show it") == true)
+    }
+
+    /// Fins under a wide arm hold a plate that would tip without them: no alarm and no braces, as long as they
+    /// are printed along and fit.
+    @Test func thePrintCheckKnowsWhatFinsHoldUpright() async throws {
+        let c = Client()
+        try await c.ok("primitive", ["kind": "box", "dimensions": [84, 4, 80], "at": [0, 2, 0], "name": "Plate"])
+        try await c.ok("primitive", ["kind": "box", "dimensions": [84, 31, 6], "at": [0, -14.5, 15], "name": "Arm", "operation": "join", "targets": "Plate"])
+        #expect(try await c.ok("check_print")["may_tip_over"] == true)
+        try await c.ok("supports", ["name": "Fins"])
+        let held = try await c.ok("check_print")
+        #expect(held["may_tip_over"] == false && held["next"] == nil)
+        let part = try #require(held["tipping"]?.array?.first)
+        #expect(part["held_by_fins"] == ["Fins"] && part["risk"] == nil && part["braced_by"] == nil)
+        let bare = try await c.ok("check_print", ["bodies": ["Plate"]])
+        #expect(bare["may_tip_over"] == true && bare["tipping"]?.array?.first?["risk"] == "likely" && bare["tipping"]?.array?.first?["held_by_fins"] == nil)
+        #expect(bare["next"]?.string?.contains("“Fins” isn't checked along") == true && bare["next"]?.string?.contains("edit_feature") == false)
+        // A later hole: they no longer fit.
+        try await c.ok("primitive", ["kind": "box", "dimensions": [8, 20, 8], "at": [0, 0, 60], "name": "Hole", "operation": "cut", "targets": "Plate"])
+        let changed = try await c.ok("check_print")
+        #expect(changed["may_tip_over"] == true && changed["fins_no_longer_fit"]?.array?.count == 1)
+    }
+
+    /// Where braces can't stand, asking for them again is no advice.
+    @Test func thePrintCheckSaysWhenBracesCantHelp() async throws {
+        let c = Client()
+        // Walls close by all round.
+        try await c.ok("primitive", ["kind": "box", "dimensions": [60, 3, 80], "at": [0, 0, 0], "name": "Plate"])
+        try await c.ok("primitive", ["kind": "box", "dimensions": [78, 26, 60], "at": [0, 0, 0], "name": "Walls"])
+        try await c.ok("primitive", ["kind": "box", "dimensions": [66, 9, 62], "at": [0, 0, -1], "name": "Between", "operation": "cut", "targets": "Walls"])
+        try await c.ok("supports", ["name": "Fins"])
+        let check = try await c.ok("check_print")
+        #expect(check["may_tip_over"] == true && check["tipping"]?.array?.first?["risk"] == "likely")
+        #expect(check["next"]?.string?.contains("“Fins” can't brace “Plate”: it has something beside it") == true, "\(check["next"] ?? "")")
+        // The app's own words, with the tool for it.
+        #expect(check["next"]?.string?.contains("Move the parts further apart (`move_bodies`), or tell the user to turn on a brim in the slicer") == true)
+        try await c.ok("move_bodies", ["bodies": "Plate", "translate": [0, 45, 0]])
+        let moved = try await c.ok("check_print")
+        #expect(moved["next"]?.string?.contains("delete “Fins” and add it again") == true, "\(moved["next"] ?? "")")
+    }
+
+    /// On a printer whose bed stays still nothing gets braces by itself, and the answers say why. Asked for they come.
+    @Test func thePrintCheckIsCalmOnAStillBed() async throws {
+        let c = Client()
+        try await c.ok("new_design", ["name": "Still", "printer": "bambu-p1s"])
+        try await c.ok("primitive", ["kind": "box", "dimensions": [60, 3, 80], "at": [0, 0, 0], "name": "Plate"])
+        let reason = "this printer's bed stays still, so braces are often not needed"
+        let bare = try await c.ok("check_print")
+        #expect(bare["may_tip_over"] == true && bare["tipping"]?.array?.first?["risk"] == "possible")
+        #expect(bare["next"]?.string == "“Plate” may tip over, but \(reason). If the user wants them all the same: a `supports` step with braces: \"on\"")
+        try await c.ok("supports", ["name": "Fins"])
+        let without = try await c.ok("check_print")
+        #expect(without["next"]?.string?.contains("“Plate” may tip over, but \(reason)") == true && without["next"]?.string?.contains("`edit_feature` “Fins”") == true)
+        try await c.ok("edit_feature", ["feature": "Fins", "changes": ["kind": ["braces": "on"]]])
+        let held = try await c.ok("check_print")
+        #expect(held["may_tip_over"] == false && held["next"] == nil && held["tipping"]?.array?.first?["braced_by"] == "Fins")
+    }
+
+    /// Typed too low: the answer has the change to make, and it works.
+    @Test func thePrintCheckSaysWhenBracesAreTooLow() async throws {
+        let c = Client()
+        try await c.ok("primitive", ["kind": "box", "dimensions": [4, 4, 175], "at": [0, 0, 0], "name": "Post"])
+        try await c.ok("supports", ["name": "Fins", "braces": "on", "brace_height": 10])
+        let low = try await c.ok("check_print")
+        #expect(low["next"]?.string?.contains("too low to hold “Post”") == true, "\(low["next"] ?? "")")
+        try await c.ok("edit_feature", ["feature": "Fins", "changes": ["kind": ["braceHeight": .null]]])
+        let height = try await c.ok("get_feature", ["feature": "Fins"])["supports"]?["bracing"]?.array?.first?["reach_mm"]?.number ?? 0
+        #expect(height > 50, "\(height)")
+    }
+
+    /// An overhang and a part that tips: one step looks after both, and the answer says so.
+    @Test func thePrintCheckOffersOneStepForBoth() async throws {
+        let c = Client()
+        try await c.ok("primitive", ["kind": "box", "dimensions": [84, 4, 80], "at": [0, 2, 0], "name": "Plate"])
+        try await c.ok("primitive", ["kind": "box", "dimensions": [84, 31, 6], "at": [0, -14.5, 15], "name": "Arm", "operation": "join", "targets": "Plate"])
+        let check = try await c.ok("check_print")
+        #expect(check["next"]?.string?.hasSuffix("stand fins there with `supports`, which braces the part that is likely to tip over too") == true, "\(check["next"] ?? "")")
     }
 
     @Test func whatLeansOutOnTheFinsIsMeantTo() async throws {

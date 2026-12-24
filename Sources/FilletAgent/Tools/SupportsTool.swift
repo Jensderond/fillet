@@ -9,6 +9,8 @@ extension FilletTools {
             "bodies": ["type": ["string", "array"], "items": ["type": "string"],
                        "description": "Whose overhangs: one body name or a list (default: every visible body)"],
             "faces": Self.supportsFaces,
+            "braces": ["type": "string", "enum": .array(Supports.Braces.allCases.map { .string($0.rawValue) }),
+                       "description": "Braces against the sides of a part that would tip over while it prints: automatic (default) makes them when it is likely to and the printer's bed moves back and forth, on for every part that may tip on any printer (for all of them when none may), off never"],
             "name": Self.name, "replace": Self.replace, "allow_failures": Self.allowLaterFailures,
         ]
         for value in SupportsValue.allCases { properties[value.argument] = Self.expr(value.argumentText) }
@@ -20,8 +22,9 @@ extension FilletTools {
                 finds the overhangs, leaves out what prints anyway (short lips, narrow bridges) and chooses where the fins \
                 stand and which way they run; `bodies` or `faces` limit it to some. Make it one of the last steps: the fins \
                 fit the part as it is at that point. The result's `supports` lists each overhang with the number of fins \
-                under it, or why it got none (`left_out`). Turning the part or a chamfer under the ledge costs no plastic, \
-                so try that first (get_skill "supports").
+                under it, or why it got none (`left_out`). A part that is likely to tip over while it prints gets braces: \
+                plates against its sides in one frame on the bed, listed in `bracing`. Turning the part or a chamfer under \
+                the ledge costs no plastic, so try that first (get_skill "supports").
                 """,
             inputSchema: Self.object(properties)
         ) { args in
@@ -31,7 +34,11 @@ extension FilletTools {
             let (bodies, faces) = try Self.overhangs(bodies: a["bodies"], faces: a["faces"], hidden: ws.hiddenBodies, r)
             var values: [SupportsValue: Expr] = [:]
             for value in SupportsValue.allCases { values[value] = try a.optionalExpr(value.argument) }
-            return try await add(ws, .supports(Supports(bodies: bodies, faces: faces, values)), base: "Supports", a)
+            var step = Supports(bodies: bodies, faces: faces, values)
+            if let word = a.optionalString("braces") {
+                step.braces = try Self.braces(word)
+            }
+            return try await add(ws, .supports(step), base: "Supports", a)
         }
     }
 
@@ -72,20 +79,26 @@ extension FilletTools {
         return (found, refs)
     }
 
+    private static func braces(_ word: String?) throws -> Supports.Braces {
+        guard let braces = word.flatMap(Supports.Braces.init) else { throw ToolError("`braces` is automatic, on or off. Nothing was changed.") }
+        return braces
+    }
+
     /// A merge patch for a supports step with the tool's names (`side_gap`) turned into the file's
     /// (`sideGap`). Refuses names the step doesn't have: decoding passes over them, and the edit
     /// would seem to be made.
     static func supportsPatch(_ changes: JSONValue) throws -> JSONValue {
         guard var patch = changes.object, let kind = patch["kind"]?.object else { return changes }
         let names = Dictionary(uniqueKeysWithValues: SupportsValue.allCases.map { ($0.argument, $0.rawValue) })
-        let known = Set(names.values).union(["type", "bodies", "faces"])
+        let known = Set(names.values).union(["type", "bodies", "faces", "braces"])
         var renamed: [String: JSONValue] = [:]
         for (key, value) in kind {
             let name = names[key] ?? key
             guard known.contains(name) else {
-                throw ToolError("A supports step has no `\(key)`; it takes \(SupportsValue.allCases.map(\.argument).joined(separator: ", ")). Nothing was changed.")
+                throw ToolError("A supports step has no `\(key)`; it takes braces, \(SupportsValue.allCases.map(\.argument).joined(separator: ", ")). Nothing was changed.")
             }
-            renamed[name] = value
+            // A file takes a word it doesn't know, or none, for off. Here none is the default.
+            renamed[name] = name == "braces" ? .string(try value == .null ? Supports.Braces.automatic.rawValue : braces(value.string).rawValue) : value
         }
         patch["kind"] = .object(renamed)
         return .object(patch)

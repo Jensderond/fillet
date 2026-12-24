@@ -7,7 +7,7 @@ extension Report {
     private static let maxFacesListed = 10
 
     /// The `check_print` tool's answer for `bodies` on the design's printer, with the app's verdict on
-    /// their overhangs. Without `angle` it looks from 45°, or from the angle the fins were made for.
+    /// their overhangs and on whether they stay upright. Without `angle` it looks from 45°, or from the angle the fins were made for.
     static func printCheck(_ bodies: [EvaluatedBody], _ r: Resolver, angle: Double?) -> JSONValue {
         let steps = SupportSteps(bodies, r)
         let angle = angle ?? steps.angle ?? 45
@@ -30,7 +30,17 @@ extension Report {
             out["fins_no_longer_fit"] = .array(steps.changed.map { ["fins": .string($0.fins), "changed_by": .string($0.change)] })
         }
         if !steps.leftOut.isEmpty { out["fins_left_out"] = .array(steps.leftOut.map { .string($0) }) }
-        if let next = steps.next(v) { out["next"] = .string(next) }
+        let tipping = r.model.tipVerdict(of: bodies)
+        out["may_tip_over"] = .bool(!tipping.open.isEmpty)
+        // Nothing about parts that stand firmly.
+        if !tipping.open.isEmpty || !tipping.held.isEmpty {
+            out["tipping"] = .array((tipping.open + tipping.held).map { standing($0, r) })
+            out["tipping_note"] = .string("calculated for PLA without a brim, and not tested in a print: with `braced_by` or `held_by_fins` a part should hold, which is no promise. `hold` is how many times over the bed holds it at the worst moment; `risk` goes by that and by its height. The order of holds is surer than their size. `held_by_fins`: it stands on the feet of its fins too, and `hold` is without them"
+                + (preset.bedMoves ? "" : ". This printer's bed stays still, so no shaking is counted"))
+        }
+        // One thing at a time when fins no longer fit: braces go with them.
+        let next = [steps.next(v, tipping: preset.bedMoves ? tipping.risk : .none), steps.changed.isEmpty ? tipping.worst.flatMap { steps.next($0, after: v, bodies, r) } : nil].compactMap(\.self)
+        if !next.isEmpty { out["next"] = .string(next.joined(separator: ". Then: ")) }
 
         // What needs something under it first, then what usually prints, then what fins hold up.
         let meshes = bodies.map { r.model.meshes[$0.ref] ?? .empty }
@@ -78,6 +88,26 @@ extension Report {
     }
 }
 
+extension Report {
+    /// A part that may fall over while it prints, or that only braces keep from it.
+    private static func standing(_ part: TipVerdict.Part, _ r: Resolver) -> JSONValue {
+        var o: [String: JSONValue] = [
+            "bodies": .array(part.bodies.map { .string(r.name(of: $0)) }), "hold": .rounded(part.stance.hold, 2),
+            "worst_at_height": .rounded(part.stance.height, 1), "bed_contact_mm2": .rounded(part.stance.contact, 0),
+        ]
+        if let height = part.stance.looseUntil { o["loose_until_height"] = .rounded(height, 1) }
+        if let braces = part.braces {
+            o["braced_by"] = .string(r.document.feature(braces.step)?.name ?? "a Supports step")
+            o["hold_with_braces"] = .rounded(braces.hold, 1)
+        } else if !part.fins.isEmpty {
+            o["held_by_fins"] = .array(r.document.features.filter { part.fins.contains($0.id) }.map { .string($0.name) })
+        } else {
+            o["risk"] = .string(part.stance.risk == .likely ? "likely" : "possible")
+        }
+        return .object(o)
+    }
+}
+
 /// The Supports steps that have to do with some bodies in a print check.
 private struct SupportSteps {
     /// The angle the fins were made for, when their steps looked at every part as it is now: what
@@ -94,8 +124,9 @@ private struct SupportSteps {
         for (i, f) in r.document.features.enumerated() {
             guard let report = r.model.supports[f.id] else { continue }
             let fins = bodies.first { $0.ref.feature == f.id }
-            guard report.fins == 0 || fins != nil else {
-                if report.regions.contains(where: { region in bodies.contains { $0.ref == region.body } }) { leftOut.append(f.name) }
+            let braced = report.bracing.filter { $0.braces != nil }.flatMap(\.bodies)
+            guard report.fins == 0 && braced.isEmpty || fins != nil else {
+                if bodies.contains(where: { b in braced.contains(b.ref) || report.regions.contains { $0.body == b.ref } }) { leftOut.append(f.name) }
                 continue
             }
             steps.append((f.name, report))
@@ -121,8 +152,51 @@ private struct SupportSteps {
         }?.name
     }
 
+    /// What to do about a part that may tip over, as the app offers it. Nil while supports are left out that
+    /// the overhangs ask for already: with them it may well stand.
+    @MainActor func next(_ part: TipVerdict.Part, after verdict: OverhangVerdict, _ bodies: [EvaluatedBody], _ r: Resolver) -> String? {
+        guard !verdict.needsSupports || leftOut.isEmpty else { return nil }
+        let what = part.bodies.first.map { "“\(r.name(of: $0))”" } ?? "the part"
+        func name(_ step: UUID) -> String { "“\(r.document.feature(step)?.name ?? "Supports")”" }
+        func sentence(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
+        /// On a printer whose bed stays still braces are up to the user.
+        func calm(_ how: String) -> String {
+            "\(what) may tip over, but \(r.document.printerPreset.braceReason ?? "braces are often not needed"). If the user wants them all the same: \(how)"
+        }
+        /// What braces can't do, in the app's words, with the tool for it where there is one.
+        func otherwise(_ way: TipRemedy.WayOut) -> String {
+            let tool = switch way {
+            case .moveApart: " (`move_bodies`)"
+            case .smoothen: " (`edit_feature`)"
+            case .fewerFins: " (`lay_flat`, `faces`)"
+            case .layDown, .largerBed: " (`lay_flat`)"
+            }
+            return "\(sentence(way.text))\(tool), or tell the user to turn on a brim in the slicer"
+        }
+        switch r.model.remedy(for: part, among: bodies, in: r.document) {
+        case .show(let step): return "\(name(step)) holds \(what) upright but isn't checked along: show it, or name it in `bodies` too"
+        case .switchOn(let step) where !r.document.printerPreset.bedMoves:
+            return calm("`edit_feature` \(name(step)) with changes {\"kind\": {\"braces\": \"on\"}}")
+        case .switchOn(let step):
+            return "brace \(what), which may tip over: `edit_feature` \(name(step)) with changes {\"kind\": {\"braces\": \"on\"}}"
+        case .refit(let step, let change):
+            return "\(name(change)) came after \(name(step)), which looked at the parts as they were: delete \(name(step)) and add it again"
+        case .raise(let step):
+            return "the braces of \(name(step)) are too low to hold \(what): `edit_feature` it with changes {\"kind\": {\"braceHeight\": null}}"
+        case .stuck(let step, let reason): return "\(name(step)) can't brace \(what): it \(reason.text). \(otherwise(TipRemedy.wayOut(for: reason)))"
+        case .weak(let step, let way): return "the braces of \(name(step)) hold \(what) too little. \(otherwise(way))"
+        // The step that the overhangs ask for looks after this too.
+        case .add where verdict.needsSupports: return nil
+        case .add where !r.document.printerPreset.bedMoves: return calm("a `supports` step with braces: \"on\"")
+        case .add:
+            let braces = part.stance.risk == .likely ? "it braces what is likely to tip over" : "with braces: \"on\""
+            return "brace \(what), which may tip over: add a `supports` step, \(braces)"
+        }
+    }
+
     /// What to do about the overhangs, in the order the app offers it. Nil when nothing needs doing.
-    func next(_ verdict: OverhangVerdict) -> String? {
+    /// - Parameter tipping: something may tip over too, which the same step looks after.
+    func next(_ verdict: OverhangVerdict, tipping: Stance.Risk) -> String? {
         if let (fins, change) = changed.first {
             return "“\(change)” changed the part after “\(fins)” was made: delete “\(fins)” and add it again"
         }
@@ -134,6 +208,11 @@ private struct SupportSteps {
         if verdict.unseen == 0, let step = steps.last(where: { step in verdict.partly.contains { step.report.regions.contains($0) } }) {
             return "“\(step.name)” doesn't hold all of it: get_feature says where it hangs free (`bare_spots`)"
         }
-        return "turn the part, put a chamfer under it, or stand fins there with `supports`"
+        let braces = switch tipping {
+        case .none: ""
+        case .possible: " and braces: \"on\", as a part may tip over too"
+        case .likely: ", which braces the part that is likely to tip over too"
+        }
+        return "turn the part, put a chamfer under it, or stand fins there with `supports`\(braces)"
     }
 }

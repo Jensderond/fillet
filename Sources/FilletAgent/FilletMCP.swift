@@ -76,7 +76,8 @@ public enum FilletMCP {
         - Soft, organic characters: overlap rounded parts and join them (combine), then fillet the seams where they \
           meet (edges {"created_by": "<the join step>"}) with small radii.
         - Last, supports: thin fins under overhangs that carry them while they print and snap off by hand, so the part \
-          prints with the slicer's supports off. Try another way up or a chamfer first (get_skill "supports").
+          prints with the slicer's supports off, and braces against the sides of a tall, thin part that may tip over. Try \
+          another way up or a chamfer first (get_skill "supports").
         - set_body_color gives bodies display colours (hex like "#4CAF50" or a name like "green").
         - render_view with presentation: true shows a clean product shot (no edges or grid).
 
@@ -269,7 +270,9 @@ struct FilletTools {
                 the overhangs, `next` what to do about them. open_overhang_area_mm2 leans out more than 60° with nothing under it: \
                 aim for 0. gentle_overhang_area_mm2, from `overhang_angle` up to 60°, usually prints without supports. \
                 carried_overhang_area_mm2 rests on the fins of a Supports step. `overhangs` lists the faces in that order, largest \
-                first: where, and how steep. fins_no_longer_fit: a later step changed the part. fins_left_out: hidden or not named.
+                first: where, and how steep. fins_no_longer_fit: a later step changed the part. fins_left_out: hidden or not named. \
+                `may_tip_over`: a part, or a leg of it, may fall over while it prints without a brim; `tipping` says which, and \
+                which ones braces hold.
                 """,
             inputSchema: Self.object(["overhang_angle": Self.number("Count overhangs from this angle, in degrees from vertical (default 45, or the angle fins were made for)"),
                                       "bodies": Self.outputBodies]),
@@ -278,6 +281,9 @@ struct FilletTools {
             let ws = try host.requireCurrent()
             let model = await ws.evaluated()
             let bodies = try Self.outputBodies(Args(args), ws, model)
+            // Following the print from the bed up takes a while on a detailed part. Not on the main actor, which
+            // draws the app: the report then finds it done.
+            _ = await Task.detached(priority: .userInitiated) { model.tipVerdict(of: bodies) }.value
             return .json(Report.printCheck(bodies, Resolver(document: ws.document, model: model),
                                            angle: Args(args).double("overhang_angle")))
         }

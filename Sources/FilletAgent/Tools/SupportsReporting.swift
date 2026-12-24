@@ -24,6 +24,7 @@ extension Report {
             "unsupported_area_mm2": .rounded(report.openArea, 1),
         ]
         guard listing else { return .object(out) }
+        if !report.bracing.isEmpty { out["bracing"] = .array(report.bracing.map { bracing($0, r) }) }
         if report.footTeeth > 0 { out["foot_teeth"] = .number(Double(report.footTeeth)) }
         // What someone breaks off afterwards, and what it costs.
         if !report.pieces.isEmpty {
@@ -63,6 +64,44 @@ extension Report {
         return .object(out)
     }
 
+    /// How firmly a part stands, and its braces.
+    private static func bracing(_ part: SupportsReport.Bracing, _ r: Resolver) -> JSONValue {
+        var o: [String: JSONValue] = [
+            "bodies": .array(part.bodies.map { .string(r.name(of: $0)) }), "hold": .rounded(part.alone.hold, 2), "worst_at_height": .rounded(part.alone.height, 1),
+        ]
+        if let height = part.alone.looseUntil { o["loose_until_height"] = .rounded(height, 1) }
+        if part.alone.isLeg { o["is_one_leg"] = true }
+        if let bare = part.withoutFins { o["hold_without_fins"] = .rounded(bare.hold, 2) }
+        switch part.outcome {
+        case .firm: o["braces"] = 0
+        case .heldByFins:
+            o["braces"] = 0
+            o["no_braces"] = "its fins hold it"
+        case .unasked:
+            o["braces"] = 0
+            o["no_braces"] = "the step only holds up the picked faces: set `braces` to on"
+        case .stillBed:
+            o["braces"] = 0
+            o["no_braces"] = .string("\(r.document.printerPreset.braceReason ?? "braces are often not needed"): set `braces` to on to have them")
+        case .bracedBefore(let step): o["braced_by"] = .string(r.document.feature(step)?.name ?? "an earlier step")
+        case .impossible(let reason):
+            o["braces"] = 0
+            o["no_braces"] = .string("it " + reason.text)
+        case .braced(let b):
+            o["braces"] = .number(Double(b.count))
+            o["hold_with_braces"] = .rounded(b.hold, 1)
+            o["reach_mm"] = .rounded(b.height, 1)
+            if let typed = b.typedHeight, typed > b.height + 1 { o["typed_height_mm"] = .rounded(typed, 1) }
+            if let reason = b.oneSidedBy { o["other_side"] = .string("it " + reason.text) }
+            o["foot_mm"] = .rounded(b.foot, 1)
+            o["teeth"] = .number(Double(b.teeth))
+            o["bed_contact_mm2"] = .rounded(b.contact, 0)
+            o["pla_grams"] = .rounded(b.grams(), 1)
+            o["sides_come_off_towards"] = .array(b.directions.map { .rounded($0, 1) })
+        }
+        return .object(o)
+    }
+
     private static func overhang(_ region: SupportsReport.Region, _ r: Resolver) -> JSONValue {
         var o: [String: JSONValue] = [
             "body": .string(r.name(of: region.body)), "faces": .array(region.faces.prefix(maxFaces).map { .number(Double($0)) }),
@@ -85,9 +124,9 @@ extension Report {
         return .object(o)
     }
 
-    /// Why a Supports step made no fins, unless its own warnings do.
+    /// Why a Supports step made nothing, unless its own warnings say so.
     static func withoutFins(_ step: Feature, _ model: EvaluatedModel) -> String? {
-        guard let report = model.supports[step.id], report.fins == 0, model.stepWarnings[step.id, default: []].isEmpty else { return nil }
+        guard let report = model.supports[step.id], report.fins == 0, !report.pieces.contains(where: \.isBrace), model.stepWarnings[step.id, default: []].isEmpty else { return nil }
         return "“\(step.name)” made no fins: the overhangs it found " + (report.unsupported.isEmpty ? "print without them." : "have no room for one (see `supports`).")
     }
 }
@@ -119,11 +158,12 @@ private extension SupportsReport.LeftOut {
     /// What to do about it; nil when it needs nothing.
     var advice: String? {
         switch self {
-        case .lip, .bridge, .gradual: nil
+        case .lip, .bridge, .gradual, .held: nil
         case .tooLow: "fill the space below it, or make that 1 mm or more"
         case .noRoom: "a smaller side_gap, or another way up"
         case .unsteady: "another way up, or a wider overhang to stand fins under"
         case .enclosed: "an opening, or another way up"
+        case .failed: "another `spacing`, `thickness` or `direction`"
         }
     }
 }
