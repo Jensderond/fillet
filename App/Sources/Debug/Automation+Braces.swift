@@ -236,6 +236,8 @@ extension DebugAutomation {
             await looked()
         }
 
+        await staleMessageScenario(session, step)
+
         // While the step is open: the same, and part of that edit.
         session.beginEdit(step)
         await looked()
@@ -288,6 +290,53 @@ extension DebugAutomation {
         check(session.message == nil && braces() > 0, "nothing about it between two printers with a moving bed")
         session.choosePrinter(PrinterPreset.bambuA1Mini.id)
         await looked()
+        session.message = nil
+    }
+
+    /// The word about another printer goes as soon as it is no longer so, and its button does nothing then.
+    private static func staleMessageScenario(_ session: DesignSession, _ step: UUID) async {
+        let before = session.document
+        /// Chooses the P1S and returns the button of what is said about it.
+        func switched() async -> ToastMessage.Action? {
+            session.choosePrinter(PrinterPreset.bambuP1S.id)
+            await settle(session)
+            return session.message?.action
+        }
+        /// Taps `keep` although its message is gone.
+        func tapLate(_ keep: ToastMessage.Action?, _ when: String) async {
+            let document = session.document, canRedo = session.canRedo
+            check(keep == .keepBraces([step]) && session.message == nil, "\(when) the message about the printer is gone at once")
+            if let keep { session.run(keep) }
+            await settle(session)
+            check(session.document == document && session.canRedo == canRedo && session.message == nil, "\(when) a late tap on Keep braces changes nothing")
+        }
+
+        if let undoManager = session.undoManager {
+            let keep = await switched()
+            undoManager.undo()
+            await tapLate(keep, "after undo")
+            check(session.document == before && undoManager.canRedo, "and what was undone can still be redone")
+        } else {
+            log("no undo manager in this host; the message after undo isn't checked")
+        }
+
+        var keep = await switched()
+        session.choosePrinter(PrinterPreset.bambuX1C.id)
+        await tapLate(keep, "after yet another printer")
+        session.perform("Back") { $0 = before }
+        await settle(session)
+
+        keep = await switched()
+        session.perform("Block") { doc in _ = doc.addFeature(block("Elsewhere", x: 60, y: 60, z: 0, [10, 10, 10], .newBody)) }
+        check(keep != nil && session.message?.action == keep, "a change elsewhere leaves the message")
+        session.perform("Spacing") { doc in
+            guard let i = doc.index(of: step), case .supports(var s) = doc.features[i].kind else { return }
+            s.spacing = 7
+            doc.features[i].kind = .supports(s)
+        }
+        await tapLate(keep, "after a change to the step")
+        session.perform("Back") { $0 = before }
+        await settle(session)
         session.message = nil
     }
 

@@ -9,6 +9,15 @@ struct PrinterSwitch {
     var braced: Set<UUID>
     /// The model has caught up, and what there is to say about it is said.
     var isSettled = false
+    /// What was said about it, and the steps it names as they were then. Nil once that no longer fits.
+    var said: (message: ToastMessage, steps: [Feature])?
+
+    /// Whether what was said is still so in `document`: the same printer, and nothing changed in those steps.
+    func fits(_ document: Document) -> Bool {
+        guard document.printer == after.printer else { return false }
+        let active = document.activeFeatures
+        return said?.steps.allSatisfy(active.contains) == true
+    }
 }
 
 /// Choosing a printer. Automatic braces are for a bed that moves back and forth, so another printer can take them
@@ -32,22 +41,34 @@ extension DesignSession {
     /// Once the model is made for the other printer: which steps lost their braces to it or got some, with a way
     /// to keep them. Not when only the bed's size differs, as then that isn't the reason.
     func announcePrinterSwitch() {
-        guard let change = printerSwitch, !change.isSettled, modelDocument.printer == change.after.printer else { return }
+        guard let change = printerSwitch, !change.isSettled, modelDocument.printer == change.after.printer,
+              document.printer == change.after.printer else { return }
         printerSwitch?.isSettled = true
         let printer = modelDocument.printerPreset
         guard printer.bedMoves != change.before.printerPreset.bedMoves else { return }
         let now = automaticallyBraced
-        let changed = document.activeFeatures.map(\.id).filter { id in now[id].map { $0 == printer.bedMoves && $0 != change.braced.contains(id) } == true }
+        let changed = document.activeFeatures.filter { step in now[step.id].map { $0 == printer.bedMoves && $0 != change.braced.contains(step.id) } == true }
         guard !changed.isEmpty else { return }
-        let names = changed.compactMap { document.feature($0)?.name }.formatted(.list(type: .and)), one = changed.count == 1
+        let names = changed.map(\.name).formatted(.list(type: .and)), one = changed.count == 1
         let bed = printer.id == PrinterPreset.customID ? "this printer's bed" : "the bed of the \(printer.shortName)"
-        message = printer.bedMoves ? ToastMessage("\(names) now \(one ? "adds" : "add") braces: \(bed) moves back and forth")
-            : ToastMessage("\(names) no longer \(one ? "adds" : "add") braces: \(bed) stays still", action: .keepBraces(changed))
+        let word = printer.bedMoves ? ToastMessage("\(names) now \(one ? "adds" : "add") braces: \(bed) moves back and forth")
+            : ToastMessage("\(names) no longer \(one ? "adds" : "add") braces: \(bed) stays still", action: .keepBraces(changed.map(\.id)))
+        message = word
+        printerSwitch?.said = (word, changed)
+    }
+
+    /// Takes that word away as soon as it is no longer so: after an undo, another printer, or a change to a step
+    /// it names.
+    func withdrawPrinterMessage() {
+        guard let change = printerSwitch, let said = change.said, !change.fits(document) else { return }
+        printerSwitch?.said = nil
+        if message == said.message { message = nil }
     }
 
     /// Braces in these steps on every printer. Right after the switch that took them away it is one step to undo
-    /// with that.
+    /// with that. Nothing when it no longer fits: the button can be tapped while the message goes away.
     func keepBraces(_ steps: [UUID]) {
+        guard let change = printerSwitch, change.fits(document) else { return }
         message = nil
         func turnOn(_ doc: inout Document) {
             for id in steps {
@@ -57,7 +78,7 @@ extension DesignSession {
             }
         }
         if editing != nil { return updateEditingDocument(turnOn) }
-        guard let change = printerSwitch, change.after == document, let undoManager, undoManager.canUndo else { return perform("Keep Braces", turnOn) }
+        guard change.after == document, let undoManager, undoManager.canUndo else { return perform("Keep Braces", turnOn) }
         undoManager.undo()
         // Something else was undone: then it comes back, and this is a step of its own.
         guard document == change.before else {

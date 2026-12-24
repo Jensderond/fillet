@@ -273,6 +273,7 @@ final class DesignSession {
     func externalUpdate(_ newDocument: Document) {
         guard newDocument != document else { return }
         document = newDocument
+        withdrawPrinterMessage()
         recompute()
     }
 
@@ -280,6 +281,7 @@ final class DesignSession {
         document = keepingVisibility(newDocument)
         // An error is about the last action; the next edit moves on from it.
         if message?.kind == .error, message?.failedFeature == nil { message = nil }
+        withdrawPrinterMessage()
         onDocumentChange?(document)
         if settling { recompute(settling: Self.typingPause) } else { recompute() }
     }
