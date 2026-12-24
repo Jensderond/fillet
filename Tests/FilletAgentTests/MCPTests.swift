@@ -2,6 +2,7 @@ import FilletCore
 import FilletKernel
 import FilletViewport
 import Foundation
+import Network
 import Testing
 
 @testable import FilletAgent
@@ -521,7 +522,7 @@ struct HTTPTransportTests {
 
     @Test func servesJSONRPCOverLoopback() async throws {
         let server = FilletMCP.makeServer(host: HeadlessHost(workspace: HeadlessWorkspace()))
-        let port = UInt16.random(in: 40000...60000)
+        let port = Self.freePort()
         let transport = MCPHTTPTransport(server: server, port: port)
         transport.start()
         defer { transport.stop() }
@@ -577,7 +578,7 @@ struct HTTPTransportTests {
     }
 
     @Test func movesOnWhenThePortIsTaken() async throws {
-        let base = UInt16.random(in: 40000...60000)
+        let base = Self.freePort()
         let taken = try #require(occupy(base))
         defer { close(taken) }
         let ports = [base + 1, base + 2]
@@ -622,8 +623,19 @@ struct HTTPTransportTests {
         #expect(first.state == .listening(port: base + 1))
     }
 
+    /// A port to try, below the ones macOS hands out to any connection (from 49152 on).
+    static func freePort() -> UInt16 { .random(in: 20000...49000) }
+
+    /// Asks again until it is true, for ten seconds: the server answers on the main actor, where the other
+    /// suites work out whole designs, and a lookup doesn't wait that long.
+    func expectSoon(_ isTrue: () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
+        let end = ContinuousClock.now + .seconds(10)
+        while ContinuousClock.now < end { if await isTrue() { return } }
+        #expect(await isTrue(), sourceLocation: sourceLocation)
+    }
+
     @Test func findsTheAppForTheBridge() async throws {
-        let base = UInt16.random(in: 40000...60000)
+        let base = Self.freePort()
         // Something else holds the first port (it accepts but never answers), the second is free.
         let other = try #require(occupy(base))
         defer { close(other) }
@@ -634,7 +646,7 @@ struct HTTPTransportTests {
         try #require(app.state == .listening(port: base + 2))
 
         let ports = [base, base + 1, base + 2]
-        #expect(await MCPDiscovery.scanLoopback(ports: ports, timeout: .milliseconds(500)) == MCPDiscovery.endpoint(port: base + 2))
+        await expectSoon { await MCPDiscovery.scanLoopback(ports: ports, timeout: .milliseconds(500)) == MCPDiscovery.endpoint(port: base + 2) }
         #expect(await MCPDiscovery.isFillet(MCPDiscovery.endpoint(port: base), timeout: .milliseconds(300)) == false)
 
         // The endpoint file the Mac app writes, for a port outside the usual range.
@@ -643,15 +655,19 @@ struct HTTPTransportTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let file = dir.appendingPathComponent("mcp-endpoint")
         try Data("\(MCPDiscovery.endpoint(port: base + 2).absoluteString)\n".utf8).write(to: file)
-        let found = await MCPDiscovery.discover(ports: [base + 1], endpointFiles: [file], bonjourTimeout: .zero)
-        #expect(found.url == MCPDiscovery.endpoint(port: base + 2) && found.source == .file)
+        await expectSoon {
+            let found = await MCPDiscovery.discover(ports: [base + 1], endpointFiles: [file], bonjourTimeout: .zero)
+            return found.url == MCPDiscovery.endpoint(port: base + 2) && found.source == .file
+        }
         // A stale file (the app has gone) is skipped, ending at the default.
         try Data("http://127.0.0.1:\(base + 1)/mcp\n".utf8).write(to: file)
         let none = await MCPDiscovery.discover(ports: [base + 1], endpointFiles: [file], bonjourTimeout: .zero)
         #expect(none.url == MCPDiscovery.defaultEndpoint && none.source == .fallback)
         // Without a live file, the loopback scan finds it.
-        let scanned = await MCPDiscovery.discover(ports: ports, endpointFiles: [file], bonjourTimeout: .zero)
-        #expect(scanned.url == MCPDiscovery.endpoint(port: base + 2) && scanned.source == .loopback)
+        await expectSoon {
+            let scanned = await MCPDiscovery.discover(ports: ports, endpointFiles: [file], bonjourTimeout: .zero)
+            return scanned.url == MCPDiscovery.endpoint(port: base + 2) && scanned.source == .loopback
+        }
         // The file wins over the scan: it names the Mac app, where the scan takes the lowest port
         // that answers (here a second server, standing in for an iPad simulator).
         let other2 = MCPHTTPTransport(server: FilletMCP.makeServer(host: HeadlessHost(workspace: HeadlessWorkspace())), port: base + 1)
@@ -659,10 +675,46 @@ struct HTTPTransportTests {
         defer { other2.stop() }
         try await waitUntilSettled(other2)
         try Data("\(MCPDiscovery.endpoint(port: base + 2).absoluteString)\n".utf8).write(to: file)
-        let preferred = await MCPDiscovery.discover(ports: ports, endpointFiles: [file], bonjourTimeout: .zero)
-        #expect(preferred.url == MCPDiscovery.endpoint(port: base + 2) && preferred.source == .file)
+        await expectSoon {
+            let preferred = await MCPDiscovery.discover(ports: ports, endpointFiles: [file], bonjourTimeout: .zero)
+            return preferred.url == MCPDiscovery.endpoint(port: base + 2) && preferred.source == .file
+        }
         #expect(MCPDiscovery.endpointFiles(home: URL(fileURLWithPath: "/Users/x")).first?.path
                 == "/Users/x/Library/Containers/app.fillet.Fillet/Data/Library/Application Support/Fillet/mcp-endpoint")
+    }
+
+    /// Takes connections at once, like an app that is busy, and says it is Fillet after `delay` seconds.
+    func busyFillet(on port: UInt16, answeringAfter delay: Double) throws -> NWListener {
+        let params = NWParameters.tcp
+        params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!)
+        let listener = try NWListener(using: params), queue = DispatchQueue(label: "busy-fillet")
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: queue)
+            let text = MCPDiscovery.banner, answer = "HTTP/1.1 200 OK\r\nContent-Length: \(text.utf8.count)\r\n\r\n\(text)"
+            queue.asyncAfter(deadline: .now() + delay) { connection.send(content: Data(answer.utf8), completion: .idempotent) }
+        }
+        listener.start(queue: queue)
+        return listener
+    }
+
+    /// An app that works out a design answers late: that isn't the same as no app, and another one that answers at
+    /// once has another design open.
+    @Test func waitsForAnAppThatIsBusy() async throws {
+        let base = Self.freePort()
+        let busy = try busyFillet(on: base, answeringAfter: 1.5), other = try busyFillet(on: base + 1, answeringAfter: 0)
+        defer { busy.cancel(); other.cancel() }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("fillet-busy-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("\(MCPDiscovery.endpoint(port: base).absoluteString)\n".utf8).write(to: file)
+
+        let named = await MCPDiscovery.discover(ports: [base + 1], endpointFiles: [file], bonjourTimeout: .zero)
+        #expect(named.url == MCPDiscovery.endpoint(port: base) && named.source == .file)
+        let scanned = await MCPDiscovery.discover(ports: [base], endpointFiles: [], bonjourTimeout: .zero)
+        #expect(scanned.url == MCPDiscovery.endpoint(port: base) && scanned.source == .loopback)
+        // Where nothing listens it doesn't wait.
+        let start = ContinuousClock.now
+        let none = await MCPDiscovery.discover(ports: [base + 2], endpointFiles: [], bonjourTimeout: .zero)
+        #expect(none.source == .fallback && ContinuousClock.now - start < .seconds(10))
     }
 
     @Test func dechunksBodies() throws {

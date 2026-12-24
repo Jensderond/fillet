@@ -21,6 +21,9 @@ public enum MCPDiscovery {
     public static let bonjourType = "_fillet-mcp._tcp"
     /// How `GET /` on Fillet's server starts.
     static let banner = "Fillet MCP server"
+    /// How long an app that takes the connection may take to answer: it can be working out a design. Where nothing
+    /// listens the connection is refused at once, so this only costs time when something is there.
+    static let patience = Duration.seconds(15)
 
     public enum Source: String, Sendable {
         case loopback, file, bonjour, fallback
@@ -36,11 +39,13 @@ public enum MCPDiscovery {
         ]
     }
 
-    /// The app's endpoint, and how it was found.
+    /// The app's endpoint, and how it was found. Waits for the app its file names before it looks for another one,
+    /// which would have another design open.
     public static func discover(ports: [UInt16] = appPorts, endpointFiles files: [URL] = endpointFiles(),
                                 bonjourTimeout: Duration = .seconds(2)) async -> (url: URL, source: Source) {
         if let url = await fromEndpointFiles(files) { return (url, .file) }
         if let url = await scanLoopback(ports: ports) { return (url, .loopback) }
+        if let url = await scanLoopback(ports: ports, timeout: patience) { return (url, .loopback) }
         if bonjourTimeout > .zero, let url = await browseBonjour(timeout: bonjourTimeout) { return (url, .bonjour) }
         return (defaultEndpoint, .fallback)
     }
@@ -88,7 +93,7 @@ public enum MCPDiscovery {
         }
         for (file, _) in dated.sorted(by: { $0.1 > $1.1 }) {
             guard let url = readEndpointFile(file) else { continue }
-            if await isFillet(url) { return url }
+            if await isFillet(url, timeout: patience) { return url }
         }
         return nil
     }
