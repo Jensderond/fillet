@@ -97,9 +97,9 @@ struct SupportPlanner {
         for k in drafts.indices where !drafts[k].isDropped { number[k] = number.count }
         let feet = feet()
         plan.fins = drafts.indices.filter { !drafts[$0].isDropped }.map { finished($0, feet: feet) }
-        plan.pieces = groups.map { group in
+        plan.pieces = groups.flatMap { parts(of: $0, feet: feet) }.map { group in
             SupportPlan.Piece(fins: group.fins.compactMap { number[$0] }, ties: group.ties.flatMap { ties($0) }, stiffness: stiffness(group),
-                              hold: hold(group, feet: feet))
+                              hold: hold(group, feet: feet), footprint: footprint(group, feet: feet))
         }
     }
 

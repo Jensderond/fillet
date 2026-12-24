@@ -36,6 +36,9 @@ public struct SupportsReport: Hashable, Sendable {
         self.fins = fins; self.teeth = teeth; self.footTeeth = footTeeth; self.tallest = tallest; self.regions = regions
     }
 
+    /// Picked faces that lean out too little anywhere to need fins, as indices per body.
+    public var steep: [BodyRef: Set<Int>] = [:]
+
     /// Places on overhangs with fins that have none themselves although they need one.
     public var bareSpots: [BareSpot] = []
 
@@ -72,23 +75,34 @@ public struct SupportsReport: Hashable, Sendable {
     /// What needs fins and has none near enough, in mm²: overhangs without and bare bits of the others.
     public var openArea: Double { unsupported.reduce(0) { $0 + $1.area } + regions.reduce(0) { $0 + $1.bareArea } }
 
-    /// Fins that come off together: one solid of the fins' body.
+    /// How firmly each part stands that the step is about, and the braces made for it, the least firm
+    /// first. Empty when braces are off.
+    public var bracing: [Bracing] = []
+
+    /// Fins, or braces, that come off together: one solid of the fins' body.
     public struct Piece: Hashable, Sendable {
         /// Its faces, as indices on the fins' body as the step made it.
         public var faces: Range<Int>
-        /// How many fins it has.
+        /// How many fins it has; 0 for a frame of braces.
         public var fins: Int
+        /// How many braces it has; 0 for fins.
+        public var braces = 0
         /// In mm³.
         public var volume: Double
         /// Height of its tallest fin in mm.
         public var height: Double
+        /// What fins do for the parts they touch; nil for braces.
+        var prop: StandingPart.Prop?
 
-        public init(faces: Range<Int>, fins: Int, volume: Double, height: Double) {
-            self.faces = faces; self.fins = fins; self.volume = volume; self.height = height
+        public init(faces: Range<Int>, fins: Int, braces: Int = 0, volume: Double, height: Double) {
+            self.faces = faces; self.fins = fins; self.braces = braces; self.volume = volume; self.height = height
         }
+
+        /// A frame of braces around a part, instead of fins under it.
+        public var isBrace: Bool { braces > 0 }
     }
 
-    /// Volume of all fins together, in mm³.
+    /// Volume of all fins and braces together, in mm³.
     public var volume: Double { pieces.reduce(0) { $0 + $1.volume } }
 
     /// The piece a face of the fins' body belongs to, as an index in ``pieces``.
@@ -115,6 +129,8 @@ public struct SupportsReport: Hashable, Sendable {
         public var bareArea = 0.0
         /// The pieces that hold it up, as indices in ``SupportsReport/pieces``.
         public var pieces: [Int] = []
+        /// The earlier Supports step whose fins hold it up, when it is left out for that.
+        public var heldBy: UUID?
 
         public init(body: BodyRef, faces: [Int], area: Double, center: Vec3, lowest: Double, outcome: Outcome) {
             self.body = body; self.faces = faces; self.area = area; self.center = center; self.lowest = lowest
@@ -144,12 +160,16 @@ public struct SupportsReport: Hashable, Sendable {
         case unsteady
         /// Inside a hollow without a way out for the fins.
         case enclosed
+        /// The fins of an earlier step stand under it already (``Region/heldBy``).
+        case held
+        /// The kernel couldn't build the fins that were planned.
+        case failed
 
-        /// Whether it prints well without fins, so leaving it out costs nothing.
+        /// Whether it prints well without fins of this step, so leaving it out costs nothing.
         public var printsWithout: Bool {
             switch self {
-            case .lip, .bridge, .gradual: true
-            case .tooLow, .noRoom, .unsteady, .enclosed: false
+            case .lip, .bridge, .gradual, .held: true
+            case .tooLow, .noRoom, .unsteady, .enclosed, .failed: false
             }
         }
 
@@ -163,6 +183,8 @@ public struct SupportsReport: Hashable, Sendable {
             case .gradual: "grows out in steps small enough to print"
             case .unsteady: "only has room for a fin too thin to stand"
             case .enclosed: "is in a hollow that fins can't come out of"
+            case .held: "is held up by another Supports step already"
+            case .failed: "has a shape that Fillet couldn't make fins for"
             }
         }
     }

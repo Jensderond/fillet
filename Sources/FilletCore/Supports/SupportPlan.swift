@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-/// Where the fins of a ``Supports`` step go and what each looks like, before the kernel builds them.
+/// Where the fins and braces of a ``Supports`` step go and what each looks like, before the kernel builds them.
 struct SupportPlan: Sendable {
     /// One upright plate along a line on the bed.
     struct Fin: Sendable {
@@ -82,6 +82,8 @@ struct SupportPlan: Sendable {
         var stiffness: Double
         /// How many times over what it stands on takes a knock at its top.
         var hold: Double
+        /// What it stands on the bed with; empty when it only stands on the part.
+        var footprint = Footprint()
     }
 
     /// What became of one overhang.
@@ -102,4 +104,12 @@ struct SupportPlan: Sendable {
     var fins: [Fin] = []
     var pieces: [Piece] = []
     var overhangs: [Overhang] = []
+    /// Braces against the sides of parts that would tip, a frame for each.
+    var frames: [BraceFrame] = []
+
+    /// Leaves out all fins, when they can't be built.
+    mutating func dropFins() {
+        (fins, pieces) = ([], [])
+        for (i, o) in overhangs.enumerated() { if case .carried = o.outcome { overhangs[i] = Overhang(region: o.region, outcome: .leftOut(.failed)) } }
+    }
 }

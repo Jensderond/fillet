@@ -16,6 +16,18 @@ struct PrintAnalysisTests {
         #expect(PrinterPreset.default == .bambuA1Mini)
     }
 
+    /// A bed that moves shakes what stands on it. One that Fillet doesn't know may well do that.
+    @Test func whoseBedMoves() throws {
+        #expect(PrinterPreset.all.filter(\.bedMoves) == [.bambuA1Mini, .bambuA1, .prusaMK4])
+        #expect(PrinterPreset.custom(x: 200, y: 200, z: 200).bedMoves)
+        for preset in PrinterPreset.all { #expect(try JSONDecoder().decode(PrinterPreset.self, from: JSONEncoder().encode(preset)) == preset) }
+        // Stored before it had this.
+        func stored(_ id: String) throws -> PrinterPreset {
+            try JSONDecoder().decode(PrinterPreset.self, from: Data(#"{"id": "\#(id)", "name": "Printer", "bedSize": [256, 256, 256]}"#.utf8))
+        }
+        #expect(try !stored("bambu-p1s").bedMoves && stored("bambu-a1").bedMoves && stored(PrinterPreset.customID).bedMoves)
+    }
+
     @Test func cubeVolumeWeightAndWatertight() {
         let r = PrintAnalysis.analyze(meshes: [TestMeshes.cube(size: 10)], preset: .bambuA1Mini)
         #expect(abs(r.volume - 1000) < 1e-6)

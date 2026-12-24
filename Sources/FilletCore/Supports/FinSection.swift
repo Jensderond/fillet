@@ -80,25 +80,6 @@ struct FinSection: Sendable {
         var obstacles: [Obstacle] = []
         var breaks = [from, to]
 
-        func clip(_ polygon: [SIMD3<Double>], _ limit: Double) -> [SIMD3<Double>] {
-            let low = min(polygon[0].y, polygon[1].y, polygon[2].y), high = max(polygon[0].y, polygon[1].y, polygon[2].y)
-            if low >= -limit, high <= limit { return polygon }
-            if low > limit || high < -limit { return [] }
-            var points = polygon
-            for side in [1.0, -1.0] {
-                var kept: [SIMD3<Double>] = []
-                for i in points.indices {
-                    let a = points[i], b = points[(i + 1) % points.count]
-                    let da = limit - side * a.y, db = limit - side * b.y
-                    if da >= 0 { kept.append(a) }
-                    if (da > 0 && db < 0) || (da < 0 && db > 0) { kept.append(a + (b - a) * (da / (da - db))) }
-                }
-                points = kept
-                if points.isEmpty { return [] }
-            }
-            return points
-        }
-
         // What is higher than all of the overhang is never in the way under it.
         let top = map.regions[region].highest + 2
         // A hair narrower than asked: a fin stands exactly the side gap from the wall beside it.
@@ -112,12 +93,12 @@ struct FinSection: Sendable {
             }
             let shape = [local(t.a), local(t.b), local(t.c)]
             let isWall = abs(t.up) < Self.flat
-            let outer = clip(shape, half + (isWall ? settings.sideGap : 0) - slack)
+            let outer = SolidColumns.clipped(shape, to: half + (isWall ? settings.sideGap : 0) - slack)
             guard !outer.isEmpty else { continue }
             let side = isWall ? settings.sideGap - slack : 0
             let lowest = outer.reduce(.infinity) { min($0, $1.x) } - side, highest = outer.reduce(-.infinity) { max($0, $1.x) } + side
             guard lowest < to, highest > from else { continue }
-            let inner = isWall ? clip(shape, half - slack) : outer
+            let inner = isWall ? SolidColumns.clipped(shape, to: half - slack) : outer
             let start = corners.count
             corners += outer.map { SIMD2($0.x, $0.z) }
             let middle = corners.count

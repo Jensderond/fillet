@@ -162,6 +162,14 @@ extension SupportPlanner {
         for i in pieces.indices {
             pieces[i].low = simd_max(pieces[i].low, SIMD2(root45 + pieces[i].from - start, root45 + pieces[i].to - start))
         }
+        // Past something it goes over it doesn't come down again: that would start in the air.
+        var least = -Double.infinity
+        for i in pieces.indices {
+            for end in 0...1 where pieces[i].low[end] > map.bed {
+                least = max(least, pieces[i].low[end])
+                pieces[i].low[end] = least
+            }
+        }
         guard pieces.allSatisfy(\.isPassable) else { return }
         var rib = FinDraft(region: d.region, line: line, pieces: pieces, teeth: [], toes: [])
         // Teeth only where it is long and level enough to need its own.

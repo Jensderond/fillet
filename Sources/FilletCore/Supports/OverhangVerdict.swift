@@ -143,13 +143,14 @@ extension EvaluatedModel {
         return (check, verdict)
     }
 
-    /// The last step that changed a part after the Supports step `step` made fins for it: they fit
-    /// the part as it was. Nil while they fit.
+    /// The last step that changed a part after the Supports step `step` made fins or braces for it: they
+    /// fit the part as it was. Nil while they fit.
     public func changeAfterFins(of step: UUID, in document: Document) -> Feature? {
         guard let report = supports[step], let own = document.index(of: step), body(BodyRef(step)) != nil else { return nil }
-        return report.regions.compactMap { region -> Int? in
-            guard case .carried = region.outcome, !isCurrent(region.body, for: step) else { return nil }
-            return body(region.body).flatMap { document.index(of: $0.lastFeature) }
+        let held = report.regions.filter { if case .carried = $0.outcome { true } else { false } }.map(\.body)
+            + report.bracing.filter { $0.braces != nil }.flatMap(\.bodies)
+        return Set(held).filter { !isCurrent($0, for: step) }.compactMap { ref in
+            body(ref).flatMap { document.index(of: $0.lastFeature) }
         }.filter { $0 > own }.max().map { document.features[$0] }
     }
 }

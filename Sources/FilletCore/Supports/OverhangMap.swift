@@ -151,7 +151,7 @@ struct OverhangMap: Sendable {
         let bed = bed
         let hangs = columns.triangles.map { -$0.up > limit && $0.highest > bed + 0.05 && counts($0) }
         self.hangs = hangs
-        islands = Self.islands(in: columns, bed: bed, counts: counts)
+        islands = Self.islands(in: columns, bed: bed, isTarget: { targets[Int($0.body)] }, counts: faces == nil ? nil : counts)
         bedEdges = Self.bedEdges(of: columns)
 
         var low = SIMD2<Double>(repeating: .infinity), high = SIMD2<Double>(repeating: -.infinity)
@@ -524,7 +524,11 @@ struct OverhangMap: Sendable {
 
     /// The points and level lines of the bodies that are lower than everything around them on the
     /// surface, with nothing right below. A flat face that hangs free is an overhang already.
-    private static func islands(in columns: SolidColumns, bed: Double, counts: (SolidColumns.Triangle) -> Bool) -> [Island] {
+    ///
+    /// All of a body's surface is looked at, also around picked faces: where a picked face meets one that
+    /// isn't, its edge is no lowest point. `counts` then says which ones are picked.
+    private static func islands(in columns: SolidColumns, bed: Double, isTarget: (SolidColumns.Triangle) -> Bool,
+                                counts: ((SolidColumns.Triangle) -> Bool)?) -> [Island] {
         struct Corner: Hashable { var body: Int32; var p: SIMD3<Double> }
         var index: [Corner: Int] = [:]
         var points: [SIMD3<Double>] = []
@@ -542,7 +546,7 @@ struct OverhangMap: Sendable {
             while root[i] != i { root[i] = root[root[i]]; i = root[i] }
             return i
         }
-        let wanted = columns.triangles.filter { counts($0) && $0.lowest > bed + minimumRoom }
+        let wanted = columns.triangles.filter { isTarget($0) && $0.lowest > bed + minimumRoom }
         var triangles: [SIMD3<Int>] = []
         triangles.reserveCapacity(wanted.count)
         for t in wanted { triangles.append(SIMD3(corner(t.body, t.a), corner(t.body, t.b), corner(t.body, t.c))) }
@@ -556,11 +560,16 @@ struct OverhangMap: Sendable {
             for i in [t.x, t.y, t.z] where points[i].z > low + same { hasLower[find(i)] = true }
         }
         // A triangle left out above goes below `minimumRoom`, so its corners do have something lower.
-        for t in columns.triangles where counts(t) && t.lowest <= bed + minimumRoom {
+        for t in columns.triangles where isTarget(t) && t.lowest <= bed + minimumRoom {
             for p in [t.a, t.b, t.c] { if let i = index[Corner(body: t.body, p: p)] { hasLower[find(i)] = true } }
         }
         var groups: [Int: [Int]] = [:]
         for i in points.indices where !hasLower[find(i)] { groups[find(i), default: []].append(i) }
+        if let counts {
+            var picked: Set<Int> = []
+            for (t, triangle) in zip(triangles, wanted) where counts(triangle) { picked.formUnion([find(t.x), find(t.y), find(t.z)]) }
+            groups = groups.filter { picked.contains($0.key) }
+        }
 
         var found: [(island: Island, corner: Int)] = []
         for corners in groups.values {

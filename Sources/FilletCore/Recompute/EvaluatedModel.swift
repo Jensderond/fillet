@@ -94,6 +94,8 @@ public struct EvaluatedModel: Sendable {
     public var references: [UUID: [ResolvedReference?]] = [:]
     /// What each ``Supports`` step found and made; absent for one that failed.
     public var supports: [UUID: SupportsReport] = [:]
+    /// The printer's bed goes back and forth, which shakes what stands on it (``PrinterPreset/bedMoves``).
+    public var bedMoves = true
     /// The bodies each ``Supports`` step looked at, as it found them.
     var checkedBodies: [UUID: [EvaluatedBody]] = [:]
     /// What a step that worked wants checked, one sentence each. ``warnings(for:)`` has these and

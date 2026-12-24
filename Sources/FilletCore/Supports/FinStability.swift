@@ -30,6 +30,35 @@ extension SupportPlanner {
         var ties: [FinTie] = []
     }
 
+    /// The rays of a star around a stem don't meet in its middle: they are one piece only where ties or feet join
+    /// them. Everything of a group that touches, seen from above.
+    func parts(of group: Group, feet: [Int: [SupportPlan.Foot]]) -> [Group] {
+        guard group.fins.count > 1 else { return [group] }
+        let shadows = group.fins.map { k in
+            let d = drafts[k]
+            func block(_ line: FinLine, _ from: Double, _ to: Double, _ width: Double) -> BraceSurvey.Shadow {
+                BraceSurvey.Shadow(BraceFrame.Rail(from: line.point(from), to: line.point(to), width: width).corners(room: 0.01))
+            }
+            return ([d] + d.ribs).map { block($0.line, $0.from, $0.to, settings.thickness) } + (feet[k] ?? []).map { foot in
+                let side = foot.outline.reduce(0) { $0 + $1.x } / Double(foot.outline.count)
+                return block(FinLine(along: d.line.along, offset: d.line.offset + side), foot.from, foot.to, foot.width)
+            }
+        }
+        var part = Array(group.fins.indices)
+        for i in part.indices {
+            for j in part.indices where j > i && part[i] != part[j] {
+                let isTied = group.ties.contains { Set([$0.a, $0.b]) == [group.fins[i], group.fins[j]] }
+                guard isTied || shadows[i].contains(where: { a in shadows[j].contains { !$0.isApart(from: a) } }) else { continue }
+                let (kept, gone) = (min(part[i], part[j]), max(part[i], part[j]))
+                for k in part.indices where part[k] == gone { part[k] = kept }
+            }
+        }
+        return Set(part).sorted().map { p in
+            let fins = part.indices.filter { part[$0] == p }.map { group.fins[$0] }
+            return Group(fins: fins, ties: group.ties.filter { fins.contains($0.a) })
+        }
+    }
+
     /// Ties, braces or drops every fin that can't stand by itself, and returns the pieces.
     mutating func steady() -> [Group] {
         // Rays that meet in the middle of a star are one piece already.
@@ -195,10 +224,13 @@ extension SupportPlanner {
         let a = drafts[i], b = drafts[j]
         let middle = (standing(a).middle, standing(b).middle)
         var best: (cost: Double, sa: Double, sb: Double)?
+        // Flush with the end of a fin at most. Askew to it, as in a star, the tie's corner would stick out a hair
+        // there: the kernel can't join that, or leaves an edge with four faces.
+        let inset = abs(simd_dot(a.line.along, b.line.along)) > 1 - 1e-9 ? 0.4 : 0.6
         // Across from one to the other, as near their middles as it goes.
         for k in 0...12 {
-            let sa = a.from + 0.4 + (a.to - a.from - 0.8) * Double(k) / 12, p = a.line.point(sa)
-            let sb = min(max(simd_dot(p, b.line.along), b.from + 0.4), b.to - 0.4)
+            let sa = a.from + inset + (a.to - a.from - 2 * inset) * Double(k) / 12, p = a.line.point(sa)
+            let sb = min(max(simd_dot(p, b.line.along), b.from + inset), b.to - inset)
             guard sb >= b.from, sb <= b.to else { continue }
             let q = b.line.point(sb), length = simd_distance(p, q)
             guard length >= closest * 0.9, length <= settings.spacing * 1.7 else { continue }

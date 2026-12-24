@@ -25,12 +25,21 @@ struct SupportBuilder {
     private var made: [PieceShape: Block] = [:]
     private var uses = 0
 
-    /// How many plans a piece is kept for without being in one: enough to try some values and go back.
-    private static let kept = 6
+    /// How many times something else is built before a piece is forgotten: enough to try some values and go
+    /// back.
+    private static let kept = 12
 
-    /// A solid per piece, in the plan's order.
-    mutating func build(_ plan: SupportPlan) throws -> [Solid] {
-        let pieces = plan.pieces.map { PieceShape.of($0, in: plan) }
+    /// A solid per piece of fins, in the plan's order.
+    mutating func build(_ plan: SupportPlan) throws -> [Solid] { try build(plan.pieces.map { PieceShape.of($0, in: plan) }) }
+
+    /// The solids of a frame of braces: one, or one per side when nothing ties those together.
+    mutating func build(_ frame: BraceFrame) throws -> [Solid] {
+        let solids = try build(frame.pieces.map { PieceShape.of($0) })
+        guard solids.allSatisfy({ $0.shape.solidCount == 1 && $0.shape.isValid }) else { throw KernelError("The braces run into each other") }
+        return solids
+    }
+
+    private mutating func build(_ pieces: [(PieceShape, Placement)]) throws -> [Solid] {
         uses += 1
         var new: Set<PieceShape> = []
         let missing = pieces.map(\.0).filter { made[$0] == nil && new.insert($0).inserted }
@@ -65,6 +74,12 @@ struct SupportBuilder {
     static func solid(_ fin: SupportPlan.Fin, withTeeth: Bool = true) throws -> Shape {
         try PieceShape(fin, withTeeth: withTeeth).solid()
     }
+
+    /// The same for a frame of braces, where it stands.
+    static func solid(_ frame: BraceFrame, withTeeth: Bool = true) throws -> Shape {
+        let (shape, place) = PieceShape.of(frame, withTeeth: withTeeth)
+        return try shape.solid().placed(place.transform)
+    }
 }
 
 /// Where a piece stands: turned about the vertical and moved over the bed.
@@ -87,9 +102,12 @@ private struct PieceShape: Hashable, Sendable {
         var sweep: SIMD3<Double>
     }
 
-    /// What is joined first: per fin its walls and feet, and all ties that go into the fins.
+    /// What is joined first: per fin its walls and feet, and all ties that go into the fins; per side of a
+    /// frame its plates and rails.
     private var clusters: [[Prism]] = []
-    /// Ties that only touch them.
+    /// What is in a cluster only touches.
+    private var isTouching = false
+    /// Ties and necks that only touch them.
     private var bridges: [Prism] = []
     /// The same to a millionth of a millimetre. Only for comparing: built like this, walls that meet
     /// would lie askew by as much, and that is enough to fail joining them.
@@ -113,6 +131,27 @@ private struct PieceShape: Hashable, Sendable {
             let prism = shape.wall(tie.line, tie.outline, thickness: first.thickness, from: place)
             if isApart { shape.bridges.append(prism) } else { shape.clusters[0].append(prism) }
         }
+        return (shape, place)
+    }
+
+    /// The same for a frame of braces, seen from its first brace.
+    static func of(_ frame: BraceFrame, withTeeth: Bool = true) -> (PieceShape, Placement) {
+        let first = frame.braces[0].line, place = Placement(origin: first.point(frame.braces[0].from), along: first.along)
+        var shape = PieceShape()
+        func rail(_ rail: BraceFrame.Rail) -> Prism {
+            let low = frame.bed, high = low + rail.height
+            return shape.wall(rail.line, [SIMD2(rail.from, low), SIMD2(rail.to, low), SIMD2(rail.to, high), SIMD2(rail.from, high)],
+                              thickness: rail.width, from: place)
+        }
+        // Everything of it only touches: plates and rails, and the necks between its sides.
+        for side in frame.sides {
+            shape.clusters.append(side.braces.flatMap { brace in
+                [shape.wall(brace.line, withTeeth ? brace.outline : brace.body, thickness: BraceForm.thickness, from: place)]
+                    + (withTeeth ? brace.narrowTeeth : []).map { shape.wall(brace.line, $0, thickness: BraceForm.slimToothWidth, from: place) }
+            } + side.rails.map(rail))
+        }
+        shape.bridges = frame.necks.map(rail)
+        shape.isTouching = true
         return (shape, place)
     }
 
@@ -152,10 +191,21 @@ private struct PieceShape: Hashable, Sendable {
     }
 
     func solid() throws -> Shape {
-        func made(_ p: Prism) throws -> Shape { try Shape.prism(p.corners.map(Vec3.init), sweep: Vec3(p.sweep)) }
-        if clusters.count == 1, bridges.isEmpty { return try Shape.joiningPrisms(clusters[0].map(made), tidy: true) }
-        let parts = try clusters.map { try Shape.joiningPrisms($0.map(made)) }
-        return try Shape.joiningPrisms(parts + bridges.map(made), touching: true, tidy: true)
+        // Gluing what only touches is several times faster than cutting it, but it fails where two overlap a hair.
+        @Sendable func joined(_ shapes: [Shape], touching: Bool, tidy: Bool = false) throws -> Shape {
+            guard touching else { return try Shape.joiningPrisms(shapes, tidy: tidy) }
+            do { return try Shape.joiningPrisms(shapes, touching: true, tidy: tidy) } catch { return try Shape.joiningPrisms(shapes, tidy: tidy) }
+        }
+        @Sendable func made(_ p: Prism) throws -> Shape { try Shape.prism(p.corners.map(Vec3.init), sweep: Vec3(p.sweep)) }
+        if clusters.count == 1, bridges.isEmpty { return try joined(clusters[0].map(made), touching: isTouching, tidy: true) }
+        // Each has shapes of its own, so they can be joined at the same time.
+        var results = [Result<Shape, Error>?](repeating: nil, count: clusters.count)
+        results.withUnsafeMutableBufferPointer { buffer in
+            nonisolated(unsafe) let out = buffer
+            DispatchQueue.concurrentPerform(iterations: clusters.count) { i in out[i] = Result { try joined(clusters[i].map(made), touching: isTouching) } }
+        }
+        let parts = try results.map { try $0!.get() }
+        return try joined(parts + bridges.map(made), touching: true, tidy: true)
     }
 }
 

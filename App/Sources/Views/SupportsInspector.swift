@@ -195,6 +195,8 @@ private extension SupportsValue {
         case .foot: (.standing, 0)
         case .sideGap: (.standing, 1)
         case .angle: (nil, 0)  // with the overhangs it finds
+        case .braceHeight: (nil, 1)
+        case .braceSpacing: (nil, 2)
         }
     }
 

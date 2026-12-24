@@ -4,7 +4,7 @@ import Foundation
 /// The inspector, the recompute's range check and the agent tool all read this one list.
 public enum SupportsValue: String, CodingKey, CaseIterable, Identifiable, Hashable, Sendable {
     // In the order the inspector shows them. Never rename one once shipped: files store it.
-    case angle, spacing, thickness, gap, sideGap, toothWidth, toothSpacing, foot, direction
+    case angle, spacing, thickness, gap, sideGap, toothWidth, toothSpacing, foot, direction, braceHeight, braceSpacing
 
     public var id: String { rawValue }
     /// Label, e.g. "Side gap".
@@ -61,12 +61,19 @@ public enum SupportsValue: String, CodingKey, CaseIterable, Identifiable, Hashab
         case .direction:
             ("Direction", .angle, nil, -360...360,
              "Which way the fins run, from the X axis seen from above: left out, Fillet chooses per overhang")
+        case .braceHeight:
+            ("Brace height", .length, nil, 10...500,
+             "How high braces reach against the sides of a part: left out, a bit over half its height")
+        case .braceSpacing:
+            ("Brace spacing", .length, nil, 5...200,
+             "From one pair of braces to the next at most: left out, \(Expr(Supports.automaticBraceSpacing)) mm")
         }
     }
 }
 
-/// Stands thin fins under overhangs: they carry the overhang while it prints and snap off by hand.
-/// The fins are a body of their own (see ``EvaluatedBody/isSupport``), so the bodies they stand
+/// Stands thin fins under overhangs: they carry the overhang while it prints and snap off by hand. A
+/// part that would tip over while it prints gets braces against its sides too.
+/// Fins and braces are a body of their own (see ``EvaluatedBody/isSupport``), so the bodies they stand
 /// under keep their shape. How they look and where they go: docs/snap-off-supports.md.
 ///
 /// Encodes as `{"type": "supports", "bodies": […], "faces": […], "spacing": "8", …}` with one key
@@ -90,6 +97,25 @@ public struct Supports: Hashable, Sendable, Codable, FeatureReferencing {
     public var foot: Expr?
     /// Nil: chosen per overhang.
     public var direction: Expr?
+    /// Whether parts get braces. A file from before there were any has no key for it and means off: a
+    /// design that printed well must not change.
+    public var braces = Braces.automatic
+    /// Nil: a bit over half the part's height.
+    public var braceHeight: Expr?
+    /// Nil: ``automaticBraceSpacing``.
+    public var braceSpacing: Expr?
+
+    /// What Fillet takes when the value isn't given: how far apart pairs of braces stand at most, in mm, and
+    /// how high they reach as a share of the part's height.
+    public static let automaticBraceSpacing = 35.0, automaticBraceReach = 0.57
+
+    public enum Braces: String, Hashable, Sendable, Codable, CaseIterable {
+        /// Only for a part that is likely to tip over while it prints (``Stance/Risk/likely``).
+        case automatic
+        /// For every part the step is about that may tip (``Stance/Risk/possible``), and for all of them when none does.
+        case on
+        case off
+    }
 
     /// A step with the default values, except for the ones in `values`.
     public init(bodies: [BodyRef] = [], faces: [FaceRef] = [], _ values: [SupportsValue: Expr] = [:]) {
@@ -122,6 +148,8 @@ public struct Supports: Hashable, Sendable, Codable, FeatureReferencing {
             case .toothSpacing: toothSpacing
             case .foot: foot
             case .direction: direction
+            case .braceHeight: braceHeight
+            case .braceSpacing: braceSpacing
             }
         }
         set {
@@ -135,19 +163,23 @@ public struct Supports: Hashable, Sendable, Codable, FeatureReferencing {
             case .toothSpacing: toothSpacing = newValue ?? Self.standard(value)
             case .foot: foot = newValue
             case .direction: direction = newValue
+            case .braceHeight: braceHeight = newValue
+            case .braceSpacing: braceSpacing = newValue
             }
         }
     }
 
     public var referencedFeatures: Set<UUID> { Set(bodies).union(faces.map(\.body)).featureIDs }
 
-    private enum CodingKeys: String, CodingKey { case bodies, faces }
+    private enum CodingKeys: String, CodingKey { case bodies, faces, braces }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             bodies: try c.decodeIfPresent([BodyRef].self, forKey: .bodies) ?? [],
             faces: try c.decodeIfPresent([FaceRef].self, forKey: .faces) ?? [])
+        // A word from a later version is no reason not to open the design.
+        braces = try c.decodeIfPresent(String.self, forKey: .braces).flatMap(Braces.init) ?? .off
         let values = try decoder.container(keyedBy: SupportsValue.self)
         for value in SupportsValue.allCases { self[value] = try values.decodeIfPresent(Expr.self, forKey: value) }
     }
@@ -156,6 +188,7 @@ public struct Supports: Hashable, Sendable, Codable, FeatureReferencing {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(bodies, forKey: .bodies)
         try c.encode(faces, forKey: .faces)
+        try c.encode(braces, forKey: .braces)
         var values = encoder.container(keyedBy: SupportsValue.self)
         for value in SupportsValue.allCases { try values.encodeIfPresent(self[value], forKey: value) }
     }
@@ -173,7 +206,9 @@ public struct Supports: Hashable, Sendable, Codable, FeatureReferencing {
             sideGap: try number(.sideGap, sideGap), toothWidth: try number(.toothWidth, toothWidth),
             toothSpacing: try number(.toothSpacing, toothSpacing),
             foot: try foot.map { try number(.foot, $0) },
-            direction: try direction.map { try number(.direction, $0) })
+            direction: try direction.map { try number(.direction, $0) },
+            braces: braces, braceHeight: try braceHeight.map { try number(.braceHeight, $0) },
+            braceSpacing: try braceSpacing.map { try number(.braceSpacing, $0) })
         // Closer than this and the fins, or the teeth, are one solid block.
         guard s.spacing > s.thickness else { throw FeatureError("Spacing must be more than the fins' thickness") }
         guard s.toothSpacing > s.toothWidth else { throw FeatureError("Tooth spacing must be more than the tooth width") }
@@ -194,4 +229,9 @@ public struct SupportSettings: Hashable, Sendable {
     public var foot: Double?
     /// Nil: chosen per overhang.
     public var direction: Double?
+    public var braces: Supports.Braces
+    /// Nil: a bit over half the part's height.
+    public var braceHeight: Double?
+    /// Nil: ``BraceForm/spacing``.
+    public var braceSpacing: Double?
 }

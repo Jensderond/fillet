@@ -19,9 +19,23 @@ struct SupportsCodingTests {
     @Test func everyKeyMayBeMissing() throws {
         let json = #"{"id": "\#(UUID().uuidString)", "kind": {"type": "supports"}}"#
         let f = try JSONDecoder().decode(Feature.self, from: Data(json.utf8))
-        #expect(f.kind == .supports(Supports()))
-        let some = try decoded(#"{"spacing": "w/4", "foot": 0, "somethingNewer": true}"#)
+        // From before there were braces: a design that printed well gets none.
+        var old = Supports()
+        old.braces = .off
+        #expect(f.kind == .supports(old))
+        let some = try decoded(#"{"spacing": "w/4", "foot": 0, "braces": "automatic", "somethingNewer": true}"#)
         #expect(some == Supports([.spacing: "w/4", .foot: 0]))
+        #expect(try decoded(#"{"braces": "somethingNewer"}"#).braces == .off)
+    }
+
+    @Test func writesWhetherItBraces() throws {
+        #expect(Supports().braces == .automatic)
+        for braces in Supports.Braces.allCases {
+            var s = Supports([.braceHeight: 30, .braceSpacing: "w / 2"])
+            s.braces = braces
+            #expect(try fields(s)["braces"] as? String == braces.rawValue)
+            #expect(try JSONDecoder().decode(FeatureKind.self, from: JSONEncoder().encode(FeatureKind.supports(s))) == .supports(s))
+        }
     }
 
     /// A later version may change a default; a design that printed well must keep its fins.
@@ -30,7 +44,7 @@ struct SupportsCodingTests {
         for value in SupportsValue.allCases {
             #expect(plain[value.rawValue] as? String == value.defaultValue.map { Expr($0).source }, "\(value.rawValue)")
         }
-        #expect(plain["foot"] == nil && plain["direction"] == nil)
+        #expect(plain["foot"] == nil && plain["direction"] == nil && plain["braceHeight"] == nil)
         #expect(plain["spacing"] as? String == "8" && plain["type"] as? String == "supports")
         #expect(try fields(Supports([.foot: 0]))["foot"] as? String == "0")
     }
@@ -40,6 +54,7 @@ struct SupportsCodingTests {
         for (i, value) in SupportsValue.allCases.enumerated() { s[value] = Expr(Double(100 + i)) }
         #expect(s.angle == 100 && s.spacing == 101 && s.thickness == 102 && s.gap == 103 && s.sideGap == 104)
         #expect(s.toothWidth == 105 && s.toothSpacing == 106 && s.foot == 107 && s.direction == 108)
+        #expect(s.braceHeight == 109 && s.braceSpacing == 110)
         for value in SupportsValue.allCases { s[value] = nil }
         #expect(s == Supports())
     }
@@ -257,13 +272,13 @@ struct SupportsTimelineTests {
     @Test func keepsWhatItKnowsAboutThePart() async throws {
         let ev = ModelEvaluator(recordsTimings: true)
         _ = await ev.evaluate(document())
-        #expect(await ev.lastSupportStages.map(\.name) == ["mesh", "columns", "overhangs", "plan", "build"])
+        #expect(await ev.lastSupportStages.map(\.name) == ["mesh", "columns", "overhangs", "plan", "build", "braces"])
         _ = await ev.evaluate(document(Supports([.spacing: 5, .toothWidth: 1.2])))
-        #expect(await ev.lastSupportStages.map(\.name) == ["plan", "build"])
+        #expect(await ev.lastSupportStages.map(\.name) == ["plan", "build", "braces"])
         _ = await ev.evaluate(document(Supports([.angle: 65])))
-        #expect(await ev.lastSupportStages.map(\.name) == ["overhangs", "plan", "build"])
+        #expect(await ev.lastSupportStages.map(\.name) == ["overhangs", "plan", "build", "braces"])
         _ = await ev.evaluate(document(depth: 22))
-        #expect(await ev.lastSupportStages.map(\.name) == ["mesh", "columns", "overhangs", "plan", "build"])
+        #expect(await ev.lastSupportStages.map(\.name) == ["mesh", "columns", "overhangs", "plan", "build", "braces"])
     }
 
     @Test func warnsWhenThePartChangesAfterIt() async throws {

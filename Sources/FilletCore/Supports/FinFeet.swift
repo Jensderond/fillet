@@ -192,7 +192,9 @@ extension SupportPlanner {
                 return false
             }
         }
-        if min(pad.high.x - pad.low.x, pad.high.y - pad.low.y) > settings.thickness + 0.8 { pads[first] = pad }
+        // Around a stem the middle of a star is inside the part, and in a ring it is empty: there it holds nothing.
+        let isUnderAWall = on.contains { pad.distance(to: $0.middle - $0.along * $0.length / 2, $0.middle + $0.along * $0.length / 2) < $0.thickness / 2 - 0.01 }
+        if isUnderAWall, min(pad.high.x - pad.low.x, pad.high.y - pad.low.y) > settings.thickness + 0.8 { pads[first] = pad }
     }
 
     // MARK: Hold
@@ -224,6 +226,29 @@ extension SupportPlanner {
             }
         }
         return max(Self.sectionModulus(bed) * Self.bedGrip, Self.sectionModulus(part) * Self.toeGrip) / (Self.knock * max(top - bottom, 1e-9))
+    }
+
+    /// Everything a group stands on the bed with. A wall only counts where it has no foot, which is wider.
+    func footprint(_ group: Group, feet: [Int: [SupportPlan.Foot]]) -> Footprint {
+        var all = Footprint()
+        func add(_ d: FinDraft, on feet: [SupportPlan.Foot]) {
+            for foot in feet {
+                let side = foot.outline.reduce(0) { $0 + $1.x } / Double(foot.outline.count)
+                all += Footprint(along: FinLine(along: d.line.along, offset: d.line.offset + side), from: foot.from, to: foot.to, width: foot.width)
+            }
+            for p in d.pieces where max(p.low.x, p.low.y) <= map.bed + 1e-6 {
+                var at = p.from
+                for (from, to) in feet.map({ ($0.from, $0.to) }) + [(p.to, p.to)] where to > at && from <= p.to {
+                    if from > at { all += Footprint(along: d.line, from: at, to: from, width: settings.thickness) }
+                    at = to
+                }
+            }
+        }
+        for k in group.fins {
+            add(drafts[k], on: (feet[k] ?? []).filter { !$0.isToe }.sorted { $0.from < $1.from })
+            for rib in drafts[k].ribs { add(rib, on: []) }
+        }
+        return all
     }
 
     /// Second moments of area xx, xy and yy of some plates together, about their middle.

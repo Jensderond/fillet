@@ -145,6 +145,16 @@ public actor ModelEvaluator {
             var h = Hasher()
             h.combine(key)
             h.combine(feature)
+            // What else a step depends on: hidden bodies aren't printed, and braces depend on the bed.
+            if case .supports(let s) = feature.kind {
+                h.combine(Self.unprinted(by: s, state, document))
+                // Picked sides that are too steep for fins may be of a part that tips.
+                if s.braces != .off || !s.faces.isEmpty { h.combine(document.printerPreset.bedMoves) }
+                if s.braces != .off {
+                    h.combine(document.printerPreset.bedSize)
+                    h.combine(Self.laterTextures(than: i, in: active))
+                }
+            }
             key = h.finalize()
 
             // Keys chain through every earlier step, so entry i can only match at position i.
@@ -154,7 +164,7 @@ public actor ModelEvaluator {
                 state = previewCache[i].state
             } else {
                 let start = recordsTimings ? ContinuousClock.now : nil
-                apply(feature, to: &state, evaluator: table.evaluator)
+                apply(feature, to: &state, document, evaluator: table.evaluator)
                 if let start { timings.append(StepTiming(index: i, feature: feature.id, seconds: Self.seconds(since: start))) }
             }
             newCache.append(CacheEntry(key: key, state: state))
@@ -162,6 +172,7 @@ public actor ModelEvaluator {
         if preview { previewCache = newCache } else { cache = newCache }
 
         var model = EvaluatedModel(parameters: table)
+        model.bedMoves = document.printerPreset.bedMoves
         model.bodies = state.bodies
         model.sketches = state.sketches
         model.status = state.status
@@ -337,7 +348,7 @@ public actor ModelEvaluator {
 
     // MARK: - Features
 
-    private func apply(_ feature: Feature, to state: inout State, evaluator ev: Evaluator) {
+    private func apply(_ feature: Feature, to state: inout State, _ document: Document, evaluator ev: Evaluator) {
         state.order[feature.id] = state.order.count
         do {
             switch feature.kind {
@@ -359,7 +370,7 @@ public actor ModelEvaluator {
             case .hole(let h): try hole(h, feature, &state, ev)
             case .pressPull(let p): try pressPull(p, feature, &state, ev)
             case .texture(let t): try texture(t, feature, &state, ev)
-            case .supports(let s): try supports(s, feature, &state, ev)
+            case .supports(let s): try supports(s, feature, &state, document, ev)
             case .unknown(let type, _):
                 throw FeatureError("“\(type)” features need a newer version of Fillet")
             }
@@ -585,7 +596,19 @@ public actor ModelEvaluator {
             BodyTexture(feature: feature.id, pattern: t.pattern, values: values, faces: t.faces.isEmpty ? nil : signatures))
     }
 
-    private func supports(_ s: Supports, _ feature: Feature, _ state: inout State, _ ev: Evaluator) throws {
+    /// The hidden bodies a Supports step passes by: they aren't printed or exported, so nothing has to
+    /// stand clear of them. Ones it names count, and so do all when there is nothing else.
+    private static func unprinted(by s: Supports, _ state: State, _ document: Document) -> Set<BodyRef> {
+        let hidden = document.hiddenBodies.intersection(state.bodies.map(\.ref)).subtracting(s.bodies).subtracting(s.faces.map(\.body))
+        return state.bodies.allSatisfy { $0.isSupport || hidden.contains($0.ref) } ? [] : hidden
+    }
+
+    /// The texture steps after the one at `index`: braces keep clear of what those will add to the part.
+    private static func laterTextures(than index: Int, in active: [Feature]) -> [Feature] {
+        active.dropFirst(index + 1).filter { if case .texture = $0.kind { true } else { false } }
+    }
+
+    private func supports(_ s: Supports, _ feature: Feature, _ state: inout State, _ document: Document, _ ev: Evaluator) throws {
         guard state.bodies.contains(where: { !$0.isSupport }) else {
             throw FeatureError("Supports need a body with overhangs before them")
         }
@@ -593,7 +616,23 @@ public actor ModelEvaluator {
         let picked = try pickedFaces(s.faces, feature, &state)
         let settings = try s.settings(using: ev)
         let times = recordsTimings ? TextureStageTimes() : nil
-        let made = try supportEngine.fins(under: state.bodies, s, picked: s.faces.isEmpty ? nil : picked, settings, times: times)
+        let unprinted = Self.unprinted(by: s, state, document), printed = state.bodies.filter { !unprinted.contains($0.ref) }
+        // What earlier steps did for the parts, as long as those are still the same.
+        let earlier = state.supports.filter { step, report in
+            printed.contains { $0.ref == BodyRef(step) } && Set(report.regions.map(\.body) + report.bracing.flatMap(\.bodies)).allSatisfy { ref in
+                printed.first { $0.ref == ref }.map { now in state.checkedBodies[step]?.contains { $0.ref == ref && $0.shape === now.shape } == true } ?? false
+            }
+        }
+        // A texture is added to the mesh at the very end, wherever it is in the timeline.
+        var textures = Dictionary(uniqueKeysWithValues: printed.filter { !$0.textures.isEmpty }.map { ($0.ref, $0.textures) })
+        let active = document.activeFeatures
+        for later in Self.laterTextures(than: active.firstIndex { $0.id == feature.id } ?? active.count, in: active) {
+            guard case .texture(let t) = later.kind, let values = try? TextureCatalog.resolve(t, using: ev) else { continue }
+            textures[t.body, default: []].append(BodyTexture(feature: later.id, pattern: t.pattern, values: values, faces: t.faces.isEmpty ? nil : t.faces.map(\.signature)))
+        }
+        let printer = document.printerPreset
+        let made = try supportEngine.fins(under: printed, s, picked: s.faces.isEmpty ? nil : picked, settings, bedSize: SIMD2(printer.bedSize.x, printer.bedSize.y),
+                                          bedMoves: printer.bedMoves, earlier: earlier, textures: textures, times: times)
         if let times { lastSupportStages = times.stages }
         state.supports[feature.id] = made.report
         state.stepWarnings[feature.id] = made.warnings
@@ -607,6 +646,15 @@ public actor ModelEvaluator {
     /// later step may have changed, and whether a texture on it reaches them.
     private static func fitWarning(_ step: UUID, _ report: SupportsReport, _ model: EvaluatedModel, _ document: Document) -> String? {
         guard model.body(BodyRef(step)) != nil else { return nil }
+        for bracing in report.bracing {
+            for ref in bracing.bodies where bracing.braces?.faces[ref] != nil {
+                let body = model.body(ref)
+                guard model.isCurrent(ref, for: step) else {
+                    let name = body.flatMap { document.feature($0.lastFeature)?.name }
+                    return "\(name.map { "“\($0)”" } ?? "A later step") changed the part after these supports were made. Move them after it to refit."
+                }
+            }
+        }
         for region in report.regions {
             guard case .carried = region.outcome else { continue }
             let body = model.body(region.body)

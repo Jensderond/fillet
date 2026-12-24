@@ -17,7 +17,8 @@ struct Supported {
 
     init(_ parts: [Shape], _ values: [SupportsValue: Expr] = [:]) throws {
         self.parts = parts
-        let step = Supports(values)
+        var step = Supports(values)
+        step.braces = .off
         settings = try step.settings(using: .empty)
         let bodies = parts.enumerated().map { i, shape in
             EvaluatedBody(ref: BodyRef(UUID()), name: "Body \(i + 1)", shape: shape, lastFeature: UUID())
@@ -564,5 +565,17 @@ struct SupportPlannerTests {
         let wide = try Supported(part, [.foot: 12])
         #expect(wide.plan.fins.flatMap(\.feet).allSatisfy { $0.width <= 7.4 - 0.8 + 1e-6 })
         try wide.verify()
+    }
+
+    /// Under a ball on a stem the fins stand in a star around it: tied, or with feet that run into each other. They
+    /// join into sound solids, whatever the stem's size, and nothing of them is in the stem.
+    @Test(arguments: [(8.0, 30.0, 50.0), (8, 40, 50), (8, 60, 50), (6, 30, 50), (6, 60, 50), (5, 40, 70), (5, 40, 50)]) func aStarAroundAStemIsSound(size: (stem: Double, height: Double, ball: Double)) throws {
+        let part = try Shape.cylinder(base: .xy, radius: size.stem / 2, height: size.height)
+            .fused(with: Shape.sphere(center: Vec3(0, 0, size.height + size.ball * 0.4), radius: size.ball / 2))
+        let fins = try Braced(part, .off), shape = try #require(fins.shape)
+        #expect(shape.isValid && shape.solidCount == fins.plan.pieces.count)
+        #expect(try (part.common(with: shape).volume) < 0.1 * Double(fins.report.teeth))
+        let check = MeshCheck.check(try shape.tessellate(linearDeflection: 0.01, angularDeflection: 0.1))
+        #expect(check.passes, "\(check)")
     }
 }

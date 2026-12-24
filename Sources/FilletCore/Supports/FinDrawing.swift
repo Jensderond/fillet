@@ -87,7 +87,7 @@ extension SupportPlanner {
 
     /// Fewer points along an edge, never closer to the part than it was: moved away by what
     /// simplifying brought it nearer.
-    private static func simplified(_ points: [SIMD2<Double>], sign: Double) -> [SIMD2<Double>] {
+    static func simplified(_ points: [SIMD2<Double>], sign: Double) -> [SIMD2<Double>] {
         guard points.count > 2 else { return points }
         var keep = [Bool](repeating: false, count: points.count)
         keep[0] = true
@@ -117,7 +117,7 @@ extension SupportPlanner {
     }
 
     /// Without repeated points and points on a straight line.
-    private static func cleaned(_ points: [SIMD2<Double>]) -> [SIMD2<Double>] {
+    static func cleaned(_ points: [SIMD2<Double>]) -> [SIMD2<Double>] {
         var result: [SIMD2<Double>] = []
         for p in points where result.last.map({ simd_distance($0, p) > 1e-4 }) ?? true { result.append(p) }
         while result.count > 1, simd_distance(result[0], result[result.count - 1]) <= 1e-4 { result.removeLast() }

@@ -267,4 +267,25 @@ struct SolidColumns: Sendable {
         for t in found where unique.last != t { unique.append(t) }
         return unique
     }
+
+    /// What of a triangle lies within `limit` to both sides of a line it is seen from, as (along the
+    /// line, to its left, height).
+    static func clipped(_ triangle: [SIMD3<Double>], to limit: Double) -> [SIMD3<Double>] {
+        let low = min(triangle[0].y, triangle[1].y, triangle[2].y), high = max(triangle[0].y, triangle[1].y, triangle[2].y)
+        if low >= -limit, high <= limit { return triangle }
+        if low > limit || high < -limit { return [] }
+        var points = triangle
+        for side in [1.0, -1.0] {
+            var kept: [SIMD3<Double>] = []
+            for i in points.indices {
+                let a = points[i], b = points[(i + 1) % points.count]
+                let da = limit - side * a.y, db = limit - side * b.y
+                if da >= 0 { kept.append(a) }
+                if (da > 0 && db < 0) || (da < 0 && db > 0) { kept.append(a + (b - a) * (da / (da - db))) }
+            }
+            points = kept
+            if points.isEmpty { return [] }
+        }
+        return points
+    }
 }
