@@ -137,8 +137,8 @@ struct ExportMenu: View {
             }
             if session.model.bodies.contains(where: \.isSupport) {
                 // For every way out above, Bambu Studio's too.
-                Section(session.includesSupports ? "Turn the slicer's own supports off" : "The part goes without its fins") {
-                    Toggle(isOn: $session.includesSupports) { Label("Include supports", systemImage: Supports.toolSymbol) }
+                Section(session.includesSupports ? "Turn the slicer's own supports off" : session.withoutSupportsNote) {
+                    Toggle(isOn: $session.includesSupports) { Label("Include \(session.supportsNoun)", systemImage: Supports.toolSymbol) }
                         #if os(iOS)
                         .menuActionDismissBehavior(.disabled)  // a format comes next
                         #endif
@@ -182,7 +182,7 @@ struct PrinterMenu: View {
         Menu {
             Picker("Printer", selection: Binding(
                 get: { session.document.printer },
-                set: { id in session.perform("Change Printer") { $0.printer = id } })) {
+                set: session.choosePrinter)) {
                 ForEach(PrinterPreset.all, id: \.id) { p in
                     Text("\(p.name) — \(Int(p.bedSize.x))×\(Int(p.bedSize.y))×\(Int(p.bedSize.z))").tag(p.id)
                 }

@@ -33,7 +33,8 @@ import UniformTypeIdentifiers
 /// `FILLET_SCENARIO=selection` only the selection one: chains, loops, clicks and boxes (Automation+Selection.swift),
 /// `FILLET_SCENARIO=snapping` only snapping and alignment guides at several zooms (Automation+Snapping.swift),
 /// `FILLET_SCENARIO=section` only Section view: picking, dragging, tilting, typing and leaving it (Automation+Section.swift),
-/// `FILLET_SCENARIO=supports` only snap-off supports: starting, picking, typing, exporting and undoing them (Automation+Supports.swift).
+/// `FILLET_SCENARIO=supports` only snap-off supports: starting, picking, typing, exporting and undoing them (Automation+Supports.swift),
+/// `FILLET_SCENARIO=braces` only braces for what may tip over: from the print check and in the step (Automation+Braces.swift).
 @MainActor
 enum DebugAutomation {
     static var isEnabled: Bool { ProcessInfo.processInfo.environment["FILLET_AUTOMATION"] != nil }
@@ -125,6 +126,11 @@ enum DebugAutomation {
         }
         if ProcessInfo.processInfo.environment["FILLET_SCENARIO"] == "supports" {
             await supportsScenario(session)
+            finish()
+            return
+        }
+        if ProcessInfo.processInfo.environment["FILLET_SCENARIO"] == "braces" {
+            await bracesScenario(session)
             finish()
             return
         }

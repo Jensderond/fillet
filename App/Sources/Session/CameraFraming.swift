@@ -133,6 +133,12 @@ extension DesignSession {
             {
                 camera = camera.framing(bounds, viewSize: viewSize, insets: viewInsets)
             }
+        } else if let opened = openedForBraces, !opened.isFramed, (supportsReport(opened.step)?.braces ?? 0) > 0 {
+            // They stand far out from the part: once, so that all of what was just made shows.
+            openedForBraces?.isFramed = true
+            if let bounds = visibleBodyBounds, let box = camera.screenRect(of: bounds, viewSize: viewSize), !viewInsets.rect(in: viewSize).contains(box) {
+                frameBodies()
+            }
         }
     }
 }
@@ -166,7 +172,7 @@ extension DesignSession {
         case .texture(let t): picked(t.faces.count, "face").map { parts.append($0) }
         case .supports(let s):
             picked(s.faces.count, "face").map { parts.append($0) }
-            supportsReport(editing?.feature).map { parts.append($0.headline) }
+            supportsReport(editing?.feature).map { parts.append($0.spoken) }
         case .extrude(let e): picked(e.regions.count, "profile").map { parts.append($0) }
         case .revolve(let r): picked(r.regions.count, "profile").map { parts.append($0) }
         default:

@@ -8,8 +8,12 @@ struct PrintCheck: Sendable {
     /// Size, fit, volume and watertightness.
     var analysis: PrintAnalysis
     var overhangs: OverhangVerdict
-    /// Volume of the fins among the bodies, in mm³; the analysis has it with the parts'.
+    /// Which parts may fall over while they print, and which ones braces hold.
+    var tipping: TipVerdict
+    /// Volume of the fins and braces among the bodies, in mm³; the analysis has it with the parts'.
     var finVolume = 0.0
+    /// What those are: "Fins", "Braces" or both.
+    var finNoun = "Fins"
     /// Over what hangs free of the overhangs in the verdict's ``OverhangVerdict/partly``.
     var patches: [OverhangPatch] = []
 
@@ -55,11 +59,17 @@ extension DesignSession {
     /// Brings `printCheck` up to date. The last one stays until then, so nothing blinks.
     func updatePrintCheck() async {
         guard let subject = printCheckSubject, subject != printCheckedSubject else { return }
-        let model = model, bodies = model.bodies.filter { !hiddenBodies.contains($0.ref) && model.meshes[$0.ref] != nil }
+        let model = model, bodies = printedBodies
         let check = bodies.isEmpty ? nil : await Task.detached(priority: .userInitiated) {
             let (analysis, verdict) = model.overhangVerdict(of: bodies, preset: subject.bed, from: subject.angle)
             let fins = bodies.filter(\.isSupport).reduce(0) { $0 + (model.meshes[$1.ref]?.enclosedVolume ?? 0) }
-            var check = PrintCheck(analysis: analysis, overhangs: verdict, finVolume: fins)
+            var check = PrintCheck(analysis: analysis, overhangs: verdict, tipping: model.tipVerdict(of: bodies), finVolume: fins)
+            var made = SupportsReport()
+            for report in bodies.compactMap({ model.supports[$0.ref.feature] }) {
+                made.fins += report.fins
+                made.bracing += report.bracing
+            }
+            check.finNoun = made.pieceNoun.sentence
             check.markOpenParts(of: model)
             return check
         }.value
@@ -117,11 +127,11 @@ extension DesignSession {
     }
 
     /// Looks at a downward surface from below, and from the outside of the part, where it is open.
-    func lookUp(at center: Vec3, size: Double) {
+    func lookUp(at center: Vec3, size: Double, pitch: Double = -0.5) {
         guard let part = visibleBodyBounds else { return }
         var c = camera
         c.roll = 0
-        c.pitch = -0.5
+        c.pitch = pitch
         let out = Vec3(center.x - part.center.x, center.y - part.center.y, 0)
         // A quarter turn off straight on, so it reads as a surface instead of a strip.
         if out.length > max(size * 0.1, 1) { c.yaw = atan2(out.x, -out.y) + .pi / 7 }

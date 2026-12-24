@@ -189,6 +189,50 @@ extension DebugAutomation {
         session.commitEdit()
         await settle(session)
         await partlyHeldScenario(session)
+        await hiddenPartScenario(session)
+    }
+
+    /// A block under a shelf. Hidden it isn't printed, so the fins go through its place; shown again they stand
+    /// clear of it, and never in between. Hiding the fins themselves changes nothing.
+    private static func hiddenPartScenario(_ session: DesignSession) async {
+        session.perform("Block under a shelf") { doc in
+            doc.features = [box("Rack", y: 12, z: 0, [80, 4, 36], .newBody), box("Shelf", y: 0, z: 30, [80, 20, 6], .join), box("Block", x: 0, y: -2, z: 0, [30, 12, 20], .newBody)]
+            _ = doc.addFeature(Feature(name: "Supports 1", .supports(Supports())))
+        }
+        await settle(session)
+        guard let step = session.lastSupportsStep, let block = session.document.features.first(where: { $0.name == "Block" }).map({ BodyRef($0.id) }), session.model.body(block) != nil else {
+            check(false, "a block under a shelf (\(session.failedFeatures.map(\.reason)))"); return
+        }
+        func fins() -> Shape? { session.model.body(BodyRef(step.id))?.shape }
+        /// How much of the fins is inside the block, in mm³. Ones over it stand on its top.
+        func inside() -> Double { fins().flatMap { own in session.model.body(block).flatMap { try? own.common(with: $0.shape).volume } } ?? 0 }
+        let beside = fins()
+        check(beside != nil && inside() < 0.1, "fins stand beside the block and on it, not in it")
+        session.hiddenBodies.insert(block)
+        await settle(session)
+        let through = fins()
+        check(through !== beside && inside() > 100, "hidden, it doesn't stand in their way any more: \(Int(inside())) mm³ of them where it was")
+        check(session.exportBodies.contains { $0.ref == block } == false, "and isn't exported either")
+        // Undo of another step leaves it hidden, with the fins for that.
+        if let undoManager = session.undoManager {
+            session.perform("Rename") { doc in if let i = doc.index(of: step.id) { doc.features[i].name = "Fins" } }
+            await settle(session)
+            undoManager.undo()
+            await settle(session)
+            check(session.hiddenBodies.contains(block) && inside() > 100, "undoing another step leaves it hidden, with the same fins")
+        } else {
+            log("no undo manager in this host; undo checks skipped")
+        }
+        session.hiddenBodies.remove(block)
+        check(session.isRecomputePending, "showing it makes the fins again")
+        await settle(session)
+        check(inside() < 0.1 && session.exportBodies.contains { $0.ref == block }, "shown again none of them is in it, also in an export")
+        let revision = session.modelRevision
+        session.hiddenBodies.insert(BodyRef(step.id))
+        check(!session.isRecomputePending, "hiding the fins themselves costs nothing")
+        session.hiddenBodies.remove(BodyRef(step.id))
+        await settle(session)
+        check(session.modelRevision == revision, "nor does showing them")
     }
 
     private static func box(_ name: String, x: Double = 0, y: Double = 0, z: Double, _ size: [Expr], _ operation: Operation) -> Feature {

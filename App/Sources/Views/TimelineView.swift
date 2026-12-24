@@ -305,8 +305,8 @@ struct TimelineView: View {
 
     private func helpText(_ feature: Feature, pick: StationPick?, failure: String?) -> String {
         if let failure { return "\(feature.name): \(failure)" }
-        if let fins = session.supportsReport(feature.id)?.finCount, pick == nil {
-            return "\(feature.name), \(fins). \(Theme.Copy.pick) to edit."
+        if let made = session.supportsReport(feature.id)?.made, pick == nil {
+            return "\(feature.name), \(made). \(Theme.Copy.pick) to edit."
         }
         switch pick {
         case .picked: return "\(feature.name). \(Theme.Copy.pick) to remove it from the pattern."
@@ -320,7 +320,7 @@ struct TimelineView: View {
     private func stateDescription(_ feature: Feature, index: Int, failure: String?, pick: StationPick?) -> String {
         var parts: [String] = []
         if session.editing?.feature == feature.id { parts.append("editing") }
-        if let fins = session.supportsReport(feature.id)?.finCount { parts.append(fins) }
+        if let made = session.supportsReport(feature.id)?.made { parts.append(made) }
         if pick == .picked { parts.append("in the pattern") }
         if pick == .unavailable { parts.append("can't be added to the pattern") }
         if index >= markerIndex { parts.append("rolled back") }

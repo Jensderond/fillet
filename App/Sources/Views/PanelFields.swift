@@ -7,17 +7,21 @@ final class PanelFields {
     /// The field being typed in, and what is wrong in it: its message needs room too.
     private(set) var focused: UUID?
     private(set) var focusedProblem: String?
+    /// What is said under it otherwise.
+    private(set) var focusedNote: String?
     /// The field Done found something wrong in. It takes the focus.
     private(set) var wanted: UUID?
     @ObservationIgnored private var problems: [(id: UUID, text: String)] = []
 
-    func focus(_ id: UUID, _ isFocused: Bool) {
+    func focus(_ id: UUID, _ isFocused: Bool, note: String? = nil) {
         if isFocused {
             focused = id
+            focusedNote = note
             focusedProblem = problems.first { $0.id == id }?.text
         } else if focused == id {
             focused = nil
             focusedProblem = nil
+            focusedNote = nil
         }
         wanted = nil
     }
@@ -27,6 +31,11 @@ final class PanelFields {
         problems.removeAll { $0.id == id }
         if let problem { problems.append((id, problem)) }
         if focused == id { focusedProblem = problem }
+    }
+
+    /// What is said under a field changed.
+    func note(_ id: UUID, _ note: String?) {
+        if focused == id { focusedNote = note }
     }
 
     /// Whether every field holds a value. If not, the first wrong one takes the focus and VoiceOver
@@ -55,7 +64,7 @@ struct KeepsFieldInView: ViewModifier {
         ScrollViewReader { proxy in
             content
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-                .task(id: Target(field: fields.focused, problem: fields.focusedProblem, height: height)) {
+                .task(id: Target(field: fields.focused, problem: fields.focusedProblem ?? fields.focusedNote, height: height)) {
                     guard let field = fields.focused else { return }
                     // Once the keyboard and the message have settled, and after the system's own scroll.
                     try? await Task.sleep(for: .milliseconds(120))

@@ -6,6 +6,8 @@ import SwiftUI
 /// typing back, so a part of what was typed is never what stays (see `ValueEntry`).
 struct ExprField: View {
     let label: String
+    /// What VoiceOver calls it, when the label only says enough beside the control above it.
+    var spoken: String?
     let value: Expr
     var kind: QuantityKind = .length
     /// Width of the label column; nil lets a short label ("=") hug its text.
@@ -14,6 +16,8 @@ struct ExprField: View {
     /// Values the field accepts (in its unit). With a range, a value outside it shows the bounds
     /// right under the field instead of being applied (and failing the step).
     var range: ClosedRange<Double>? = nil
+    /// What came of the value, under the field: where the keyboard leaves it in view.
+    var note: String? = nil
     /// Return pressed or the field left: the typing is done (after any last `onChange`).
     var onCommit: (() -> Void)? = nil
     let onChange: (Expr) -> Void
@@ -26,10 +30,10 @@ struct ExprField: View {
     @Environment(\.panelFields) private var panel
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(label: String, value: Expr, kind: QuantityKind = .length, labelWidth: CGFloat? = 64, evaluator: Evaluator,
-         range: ClosedRange<Double>? = nil, onCommit: (() -> Void)? = nil, onChange: @escaping (Expr) -> Void) {
-        self.label = label; self.value = value; self.kind = kind; self.labelWidth = labelWidth; self.evaluator = evaluator
-        self.range = range; self.onCommit = onCommit; self.onChange = onChange
+    init(label: String, spoken: String? = nil, value: Expr, kind: QuantityKind = .length, labelWidth: CGFloat? = 64, evaluator: Evaluator,
+         range: ClosedRange<Double>? = nil, note: String? = nil, onCommit: (() -> Void)? = nil, onChange: @escaping (Expr) -> Void) {
+        self.label = label; self.spoken = spoken; self.value = value; self.kind = kind; self.labelWidth = labelWidth; self.evaluator = evaluator
+        self.range = range; self.note = note; self.onCommit = onCommit; self.onChange = onChange
         _entry = State(initialValue: ValueEntry(value))
     }
 
@@ -64,6 +68,11 @@ struct ExprField: View {
                     .font(Theme.caption.monospacedDigit())
                     .foregroundStyle(Theme.inkSecondary)
             }
+            if error == nil, let note {
+                Text(note).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .animation(Theme.Motion.hover, value: error)
         .automationFrame("field.\(label)")
@@ -71,9 +80,10 @@ struct ExprField: View {
         .background(alignment: .top) { Color.clear.id(id).padding(.top, -Theme.Space.m).padding(.bottom, -Theme.Space.xl - Theme.Space.s) }
         .onChange(of: value) { _, new in entry.follow(new, whileTyping: focused) }
         .onChange(of: error) { _, problem in panel?.report(id, problem) }
+        .onChange(of: note) { _, note in panel?.note(id, note) }
         .onChange(of: focused) { _, isFocused in
             if !isFocused { finish() }
-            panel?.focus(id, isFocused)
+            panel?.focus(id, isFocused, note: note)
         }
         .onChange(of: panel?.wanted) { _, wanted in if wanted == id { focused = true } }
         .onDisappear { panel?.report(id, nil) }
@@ -93,7 +103,7 @@ struct ExprField: View {
                 #endif
                 .focused($focused)
                 .focusedValue(\.isEditingText, focused ? true : nil)
-                .accessibilityLabel(unitName.isEmpty ? label : "\(label), \(unitName)")
+                .accessibilityLabel(unitName.isEmpty ? spoken ?? label : "\(spoken ?? label), \(unitName)")
                 .onSubmit(finish)
             if !unit.isEmpty {
                 Text(unit)

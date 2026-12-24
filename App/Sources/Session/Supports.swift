@@ -11,6 +11,14 @@ extension Supports {
     static let bodySymbol = "square.stack.3d.down.right.fill"
     /// Moving the step behind the one that changed the part.
     static let refitSymbol = "arrow.right.to.line"
+
+    /// The same step with every value at its default. Whether there are braces is a choice, like which overhangs:
+    /// a step from before there were any has them off, and stays as it is.
+    var plain: Supports {
+        var plain = Supports(bodies: bodies, faces: faces)
+        plain.braces = braces
+        return plain
+    }
 }
 
 /// The faces of each body that lean out too far, with the shape, angle and bed they were found for.
@@ -28,27 +36,43 @@ private enum SupportedFaceCache {
                       targets: Set<PickTarget>, outlines: [EdgeHighlight])?
 }
 
-/// How a step's fins come off, kept while they stay the same: the inspector asks at every change.
+/// How a step's fins and braces come off, kept while they stay the same: the inspector asks at every change.
 @MainActor
 private enum WaysOffCache {
-    static var last: (shape: Shape, ways: (tied: Bool, loose: Bool))?
+    static var last: (shape: Shape, ways: WaysOff)?
 }
 
-/// Snap-off supports: fins under the overhangs Fillet finds, or under picked faces.
+/// How a step's pieces come off, each kind with a hint of its own.
+struct WaysOff: Equatable {
+    /// Fins tied to the ones beside them, pulled off one by one.
+    var tied = false
+    /// Fins that stand alone, rocked loose.
+    var loose = false
+    /// There are braces.
+    var braced = false
+    /// Their frame holds together by thin spots that snap first. Not when they stand on one side only, or
+    /// where it has no room to go around the part's ends.
+    var snaps = false
+    /// They all stand on one side of the part.
+    var oneSided = false
+}
+
+/// Snap-off supports: fins under the overhangs Fillet finds, or under picked faces, and braces.
 extension DesignSession {
     /// Fins under the picked faces that lean out. With none of those picked, Fillet finds the
     /// overhangs: of the picked bodies, else of every visible one, as the agents' tool does: a
     /// hidden body is often a model of what the part holds, which isn't printed.
-    func startSupports() {
+    func startSupports(braces: Supports.Braces = .automatic) {
         let parts = Set(model.bodies.filter { !$0.isSupport }.map(\.ref))
         guard !parts.isEmpty else { message = "Create a body first"; return }
         let faces = overhangingSelection.compactMap { model.faceRef(body: $0.0, face: $0.1) }
         let picked = selectedBodies.filter { parts.contains($0) && selection.contains(.body($0)) }
         let bodies = !picked.isEmpty ? picked : model.bodies.map(\.ref).filter { parts.contains($0) && !hiddenBodies.contains($0) }
         selection = []
-        beginNewFeature(Feature(name: nextName("Supports"), .supports(Supports(
-            // No bodies means every body, also one made before this step later on.
-            bodies: Set(bodies) == parts || !faces.isEmpty ? [] : bodies, faces: faces))))
+        // No bodies means every body, also one made before this step later on.
+        var supports = Supports(bodies: Set(bodies) == parts || !faces.isEmpty ? [] : bodies, faces: faces)
+        supports.braces = braces
+        beginNewFeature(Feature(name: nextName("Supports"), .supports(supports)))
     }
 
     /// The overhang angle a new step starts with.
@@ -66,11 +90,15 @@ extension DesignSession {
     }
 
     /// The step's warnings for the inspector, without what the panel says by itself: which overhangs
-    /// have no fins, how much of the others hangs free, and which spots have none.
+    /// have no fins, how much of the others hangs free, which spots have none, which picked faces need
+    /// none, and what may tip over.
     func inspectorWarning(for feature: Feature) -> String? {
-        guard case .supports = feature.kind else { return model.warning(for: feature) }
+        guard case .supports(let s) = feature.kind else { return model.warning(for: feature) }
         let listed = SupportsReport.LeftOut.allCases.filter { !$0.printsWithout }.map(\.text)
-            + ["still hangs free", "no room for a fin nearby", "no fin, because it couldn't"]
+            + ["still hangs free", "no room for a fin nearby", "no fin, because it couldn't", "picked faces do", "likely to tip over",
+               "may tip over", "The part gets no braces", "less firmly than Fillet aims for"]
+        // Not all there is to say, once it is known how the parts stand.
+            + (uprightParts != nil && s.faces.isEmpty ? ["Nothing leans out more than"] : [])
         let rest = model.warnings(for: feature).filter { warning in !listed.contains { warning.contains($0) } }
         return rest.isEmpty ? nil : rest.joined(separator: "\n")
     }
@@ -78,17 +106,17 @@ extension DesignSession {
     /// What a Supports step found and made; nil until its first recompute, and when it failed.
     func supportsReport(_ id: UUID?) -> SupportsReport? { id.flatMap { model.supports[$0] } }
 
-    /// How a Supports step's fins come off (see ``SupportsReport/waysOff(in:)``).
-    func waysOff(_ step: UUID?) -> (tied: Bool, loose: Bool) {
+    /// How a Supports step's pieces come off (see ``SupportsReport/waysOff(in:)``).
+    func waysOff(_ step: UUID?) -> WaysOff {
         guard let step, let report = supportsReport(step), let shape = model.body(BodyRef(step))?.shape, let mesh = model.meshes[BodyRef(step)]
-        else { return (false, false) }
+        else { return WaysOff() }
         if let last = WaysOffCache.last, last.shape === shape { return last.ways }
         let ways = report.waysOff(in: mesh)
         WaysOffCache.last = (shape, ways)
         return ways
     }
 
-    /// The Supports step whose fins are picked (a face or edge of them, or the whole body).
+    /// The Supports step whose fins or braces are picked (a face or edge of them, or the whole body).
     var selectedSupportsStep: Feature? {
         selectedBodies.lazy.filter { self.model.body($0)?.isSupport == true }.compactMap { self.document.feature($0.feature) }.first
     }
@@ -137,7 +165,10 @@ extension DesignSession {
     /// Why a face of `body` (as shown) can't be picked for fins, or nil when it can.
     func supportsRefusal(body: BodyRef, displayedFace index: Int) -> String? {
         guard let s = editingSupports else { return nil }
-        guard model.body(body)?.isSupport == false else { return "That's a fin. \(Theme.Copy.pick) the face it should hold up." }
+        guard model.body(body)?.isSupport == false else {
+            let isBrace = supportsReport(body.feature).flatMap { report in report.piece(ofFace: index).map { report.pieces[$0].isBrace } } == true
+            return isBrace ? "That's a brace. \(Theme.Copy.pick) a face that needs fins." : "That's a fin. \(Theme.Copy.pick) the face it should hold up."
+        }
         // One picked earlier can always be dropped, also when it no longer leans out.
         if let ref = model.faceRefBefore(body: body, displayedFace: index), position(of: ref, in: supportedFaces(s)) != nil { return nil }
         let angle = supportsLean(s)
@@ -198,10 +229,12 @@ extension DesignSession {
         return (targets, outlines)
     }
 
-    /// The outlines of one overhang of the step's list, on the bodies as shown.
+    /// The outlines of one overhang of the step's list, on the bodies as shown. All around a picked face
+    /// that is too steep to be one.
     func outlines(of region: SupportsReport.Region) -> [EdgeHighlight] {
         guard let s = editingSupports else { return [] }
-        return overhangOutlines([region.body: shownFaces(of: region)], past: supportsLean(s))
+        let isSteep = supportsReport(editing?.feature)?.steep[region.body].map { !$0.isDisjoint(with: region.faces) } == true
+        return overhangOutlines([region.body: shownFaces(of: region)], past: isSteep ? -90 : supportsLean(s))
     }
 
     /// An overhang's faces as they are numbered on its body as shown.
@@ -260,20 +293,27 @@ extension SupportsReport {
     /// Something that needs fins has none near enough.
     var isOpen: Bool { regions.contains { $0.hangsPartly || !$0.isSettled && !$0.isCarried } }
 
+    /// No fins, no braces and nothing to say why.
+    var findsNothing: Bool { regions.isEmpty && steep.isEmpty && braces == 0 }
+
     var carried: Int { regions.count(where: \.isCarried) }
 
-    /// What pieces weigh in PLA, printed solid as fins this thin are. All of them when nil.
+    /// What pieces weigh in PLA, printed solid as fins this thin are. All fins when nil, without braces.
     func grams(of pieces: Set<Int>? = nil) -> Double {
-        let volume = pieces.map { $0.reduce(0) { $0 + (self.pieces.indices.contains($1) ? self.pieces[$1].volume : 0) } } ?? self.volume
-        return volume / 1000 * Material.pla.density
+        let those = pieces ?? Set(self.pieces.indices.filter { !self.pieces[$0].isBrace })
+        return those.reduce(0) { $0 + (self.pieces.indices.contains($1) ? self.pieces[$1].volume : 0) } / 1000 * Material.pla.density
     }
 
     /// How the fins come off. Ones too thin to stand alone are tied to the fins beside them and are
-    /// pulled off one by one; a single fin, or a cross of them, is rocked loose.
+    /// pulled off one by one; a single fin, or a cross of them, is rocked loose. A frame of braces breaks
+    /// into its sides.
     /// - Parameter mesh: the fins' body.
-    func waysOff(in mesh: Mesh) -> (tied: Bool, loose: Bool) {
-        let several = pieces.indices.filter { pieces[$0].fins > 1 }
-        guard !several.isEmpty else { return (false, !pieces.isEmpty) }
+    func waysOff(in mesh: Mesh) -> WaysOff {
+        let several = pieces.indices.filter { pieces[$0].fins > 1 }, frames = pieces.count(where: \.isBrace), standing = pieces.count - frames
+        // As many pieces as sides to come off on: then nothing ties them.
+        let braces = bracing.compactMap(\.braces), snaps = frames < braces.reduce(0) { $0 + $1.directions.count }
+        let oneSided = !braces.isEmpty && braces.allSatisfy(\.isOneSided)
+        guard !several.isEmpty else { return WaysOff(loose: standing > 0, braced: frames > 0, snaps: snaps, oneSided: oneSided) }
         // Tied fins stand side by side, so most of their walls face one way, also with arms on them (0.4
         // and up on the bench parts); in a cross they face every way (0). Angles count double: a wall's
         // two sides face opposite ways.
@@ -288,11 +328,29 @@ extension SupportsReport {
             facing[k, default: (.zero, 0)].area += length
         }
         let tied = facing.values.count { simd_length($0.sum) > $0.area / 4 }
-        return (tied > 0, tied < pieces.count)
+        return WaysOff(tied: tied > 0, loose: tied < standing, braced: frames > 0, snaps: snaps, oneSided: oneSided)
     }
 
     /// "9 fins".
     var finCount: String { "\(fins) \(fins == 1 ? "fin" : "fins")" }
+
+    var braceCount: String { "\(braces) \(braces == 1 ? "brace" : "braces")" }
+
+    var braces: Int { bracing.compactMap(\.braces).reduce(0) { $0 + $1.count } }
+
+    /// Everything it made: "9 fins and 6 braces".
+    var made: String {
+        braces == 0 ? finCount : fins == 0 ? braceCount : "\(finCount) and \(braceCount)"
+    }
+
+    /// What it made and for what: "9 fins carry 2 overhangs, 6 braces against tipping over".
+    var spoken: String {
+        let against = braces == 0 ? [] : ["\(braceCount) against tipping over"]
+        return ((fins > 0 || against.isEmpty ? [headline] : []) + against).joined(separator: ", ")
+    }
+
+    /// What there is to call the step's pieces together.
+    var pieceNoun: String { braces == 0 ? "fins" : fins == 0 ? "braces" : "fins and braces" }
 
     /// "9 fins carry 2 overhangs", and when that isn't all: "9 fins carry 2 of 3 overhangs, 1 in part".
     var headline: String {
@@ -310,12 +368,12 @@ extension SupportsReport {
 
     /// What got no fins because it prints without, and why: "2 left out" and "They reach out too
     /// little to need fins, or are narrow enough to bridge". The ones that do need fins are in the list
-    /// of overhangs.
+    /// of overhangs, and the ones another step holds have a line of their own.
     var leftOut: (title: String, reasons: String, regions: [Region])? {
-        let counts = LeftOut.allCases.filter(\.printsWithout)
+        let counts = LeftOut.allCases.filter { $0.printsWithout && $0 != .held }
             .map { reason in (reason: reason, n: regions.count { $0.outcome == .leftOut(reason) }) }.filter { $0.n > 0 }
         guard !counts.isEmpty else { return nil }
-        let left = regions.filter { if case .leftOut(let reason) = $0.outcome { reason.printsWithout } else { false } }
+        let left = regions.filter { if case .leftOut(let reason) = $0.outcome { reason.printsWithout && reason != .held } else { false } }
         let total = counts.reduce(0) { $0 + $1.n }
         // A detailed part has around a hundred slivers, for every reason there is.
         guard total <= 20 else { return ("\(total) small ones left out", "Too short, narrow or gradual to need fins", left) }

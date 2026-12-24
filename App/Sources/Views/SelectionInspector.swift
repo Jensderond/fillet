@@ -6,6 +6,8 @@ import SwiftUI
 struct SelectionInspector: View {
     @Bindable var session: DesignSession
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// How the braces come off shows under what the check says about them.
+    @State private var showsBracesOff = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xl) {
@@ -51,7 +53,23 @@ struct SelectionInspector: View {
                              detail: a.fitsOnBed ? (a.fitsOnlyRotated ? "Rotate 90° in the slicer" : "\(fmt(a.size.x)) × \(fmt(a.size.y)) × \(fmt(a.size.z)) mm")
                                                  : "\(fmt(a.size.x)) × \(fmt(a.size.y)) × \(fmt(a.size.z)) mm is too big")
                     Theme.hairline.frame(height: 1)
-                    overhangs(check.overhangs)
+                    if let line = tipping(check.tipping) {
+                        let isBraced = check.tipping.open.isEmpty && check.tipping.held.contains { $0.braces != nil }
+                        CheckRow(state: line.state, title: line.title, detail: line.detail,
+                                 action: isBraced ? takeOff : check.tipping.open.isEmpty ? nil : lookAtFall)
+                            .automationFrame("tipping-row")
+                        // Someone who comes back with the print in hand looks here, not in the step.
+                        if isBraced, showsBracesOff {
+                            let ways = session.bracesOff(check.tipping)
+                            VStack(alignment: .leading, spacing: Theme.Space.m) {
+                                BracesOff(ways: ways)
+                                ForEach(ways.finHints, id: \.text) { Hint($0.text, symbol: $0.symbol) }
+                            }
+                            .padding([.horizontal, .bottom], Theme.Space.m)
+                        }
+                        Theme.hairline.frame(height: 1)
+                    }
+                    overhangs(check.overhangs, tips: tipping(check.tipping) != nil)
                     Theme.hairline.frame(height: 1)
                     CheckRow(state: a.isWatertight ? .ok : .bad, title: a.isWatertight ? "Watertight" : "Not watertight",
                              detail: a.watertightIssue ?? "Safe to slice")
@@ -70,13 +88,13 @@ struct SelectionInspector: View {
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline))
 
             if let check = session.printCheck {
-                supportsAction(check.overhangs)
+                supportsAction(check)
                 PanelSection("Material") {
                     Grid(alignment: .leading, horizontalSpacing: Theme.Space.l, verticalSpacing: Theme.Space.s) {
                         row("Volume", "\(fmt(check.analysis.volume / 1000)) cm³")
                         if check.finVolume > 0 {
                             row("Part, solid", "\(fmt(check.partGrams)) g PLA")
-                            row("Fins", "\(fmt(check.finGrams)) g PLA")
+                            row(check.finNoun, "\(fmt(check.finGrams)) g PLA")
                         } else {
                             row("PLA, solid", "\(fmt(check.partGrams)) g")
                         }
@@ -91,8 +109,14 @@ struct SelectionInspector: View {
         session.showOverhangs ? ("Hide", { session.showOverhangs = false }) : ("Show", { session.showWorstOverhang() })
     }
 
+    private var takeOff: (String, () -> Void) {
+        (showsBracesOff ? "Hide" : "Taking off", { withAnimation(Theme.Motion.enter) { showsBracesOff.toggle() } })
+    }
+
     /// The check's line about overhangs: whether something has to be done, and only then a warning.
-    @ViewBuilder private func overhangs(_ v: OverhangVerdict) -> some View {
+    /// - Parameter tips: something may tip over, or would without its braces: then it says nothing about doing
+    ///   without supports.
+    @ViewBuilder private func overhangs(_ v: OverhangVerdict, tips: Bool) -> some View {
         if let (step, change) = session.staleSupports {
             CheckRow(state: .warn, title: "\(step.name) no longer fits", detail: "\(change.name) came after it")
         } else if v.needsSupports {
@@ -105,27 +129,75 @@ struct SelectionInspector: View {
             CheckRow(state: .ok, title: "Overhangs", detail: "Carried by Supports")
         } else if v.gentle > 0 {
             CheckRow(state: .ok, title: "Gentle overhangs",
-                     detail: "\(fmt(session.overhangAngle))° to \(fmt(session.alarmingOverhangAngle))°: usually print without supports", action: look)
+                     detail: "\(fmt(session.overhangAngle))° to \(fmt(session.alarmingOverhangAngle))°: usually print without \(tips ? "fins" : "supports")", action: look)
         } else {
-            CheckRow(state: .ok, title: "No overhangs", detail: "Prints without supports")
+            CheckRow(state: .ok, title: "No overhangs", detail: tips ? "Needs no fins" : "Prints without supports")
         }
     }
 
-    /// What to do about it. Where an overhang turns up is where fins are wanted.
-    @ViewBuilder private func supportsAction(_ v: OverhangVerdict) -> some View {
-        let stale = session.staleSupports, hidden = session.hiddenFins
-        if stale != nil || v.needsSupports {
+    private var lookAtFall: (String, () -> Void) {
+        session.shownFall != nil ? ("Hide", { session.shownFall = nil }) : ("Show", { session.showFall() })
+    }
+
+    /// The check's line about falling over; nil for parts that stand firmly.
+    private func tipping(_ v: TipVerdict) -> UprightLine? {
+        let several = session.printedBodies.count { !$0.isSupport } > 1
+        return v.line(name: { part in several ? part.bodies.first.flatMap { session.model.body($0)?.name } : nil },
+                      step: { session.document.feature($0)?.name }, remedy: session.remedy)
+    }
+
+    /// What to do about it. Where an overhang turns up is where fins are wanted, and where something may
+    /// fall over braces are.
+    @ViewBuilder private func supportsAction(_ check: PrintCheck) -> some View {
+        let stale = session.staleSupports, hidden = session.hiddenFins, needsFins = check.overhangs.needsSupports
+        // Where neither braces nor another place on the bed help, the check has said what does.
+        let tips = check.tipping.worst.flatMap { hasAction($0) ? $0 : nil }
+        if stale != nil || needsFins || tips != nil {
             PanelSection("Next") {
-                if let (step, change) = stale {
-                    ActionRow(symbol: Supports.refitSymbol, title: "Refit after \(change.name)") { session.refitSupports(step.id, after: change.id) }
-                } else if !hidden.isEmpty {
-                    ActionRow(symbol: "eye", title: "Show supports") { session.hiddenBodies.subtract(hidden) }
-                } else if let step = session.lastSupportsStep {
-                    ActionRow(symbol: Supports.toolSymbol, title: "Edit \(step.name)") { session.beginEdit(step.id) }
-                } else {
-                    ActionRow(symbol: Supports.toolSymbol, title: "Add supports") { session.startSupports() }
+                VStack(spacing: Theme.Space.s) {
+                    if let (step, change) = stale {
+                        ActionRow(symbol: Supports.refitSymbol, title: "Refit after \(change.name)") { session.refitSupports(step.id, after: change.id) }
+                    } else if !hidden.isEmpty, needsFins || tips.map({ if case .show = session.remedy(for: $0) { true } else { false } }) == true {
+                        ActionRow(symbol: "eye", title: "Show supports") { session.hiddenBodies.subtract(hidden) }
+                    } else {
+                        // A new step looks after both, and braces only what its fins don't hold: one button.
+                        let isNew = needsFins && session.lastSupportsStep == nil
+                        if let tips, !isNew {
+                            braceAction(tips)
+                        }
+                        if needsFins, let step = session.lastSupportsStep {
+                            ActionRow(symbol: Supports.toolSymbol, title: "Edit \(step.name)") { session.beginEdit(step.id) }
+                        } else if needsFins {
+                            ActionRow(symbol: Supports.toolSymbol, title: "Add supports",
+                                      detail: tips?.stance.risk == .likely ? "Fins, and braces if needed" : nil) { session.startSupports() }
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func braceAction(_ part: TipVerdict.Part) -> some View {
+        switch session.remedy(for: part) {
+        case .add: ActionRow(symbol: Supports.braceSymbol, title: "Add braces") { session.brace(part) }
+        case .switchOn(let step):
+            ActionRow(symbol: Supports.braceSymbol, title: "Add braces to \(session.document.feature(step)?.name ?? "Supports")") { session.brace(part) }
+        case .refit(_, let change):
+            ActionRow(symbol: Supports.refitSymbol, title: "Refit after \(session.document.feature(change)?.name ?? "the change")") { session.brace(part) }
+        // The same step as the overhangs' own button then.
+        case .raise(let step) where session.printCheck?.overhangs.needsSupports != true || step != session.lastSupportsStep?.id:
+            ActionRow(symbol: Supports.toolSymbol, title: "Edit \(session.document.feature(step)?.name ?? "Supports")") { session.brace(part) }
+        // Not the step: it can only say the same again.
+        case .stuck, .weak:
+            if let way = session.wayOut(for: part) { ActionRow(symbol: way.symbol, title: way.title, action: way.start) }
+        case .raise, .show: EmptyView()
+        }
+    }
+
+    private func hasAction(_ part: TipVerdict.Part) -> Bool {
+        switch session.remedy(for: part) {
+        case .stuck, .weak: session.wayOut(for: part) != nil
+        case .add, .switchOn, .show, .refit, .raise: true
         }
     }
 
@@ -328,12 +400,13 @@ struct CheckRow: View {
                 Text(title).font(Theme.body.weight(.semibold)).foregroundStyle(state == .busy ? Theme.inkSecondary : Theme.ink)
                 if !detail.isEmpty { Text(detail).font(Theme.caption.monospacedDigit()).foregroundStyle(Theme.inkSecondary) }
                 if stacked, let action {
-                    Button(action.0, action: action.1).buttonStyle(InlineButtonStyle()).padding(.top, Theme.Space.xs)
+                    Button(action.0, action: action.1).buttonStyle(InlineButtonStyle()).accessibilityHint(title).padding(.top, Theme.Space.xs)
                 }
             }
-            Spacer(minLength: 0)
+            // Instead of a spacer, whose gaps would break lines that fit.
+            .frame(maxWidth: .infinity, alignment: .leading)
             if !stacked, let action {
-                Button(action.0, action: action.1).buttonStyle(InlineButtonStyle())
+                Button(action.0, action: action.1).buttonStyle(InlineButtonStyle()).fixedSize().accessibilityHint(title)
             }
         }
         .padding(.horizontal, Theme.Space.m)
@@ -381,6 +454,7 @@ private struct MeasureRow: View {
 private struct ActionRow: View {
     let symbol: String
     let title: String
+    var detail: String?
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.touchTargets) private var touch
@@ -389,7 +463,12 @@ private struct ActionRow: View {
         Button(action: action) {
             HStack(spacing: Theme.Space.m) {
                 Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink).frame(width: 20)
-                Text(title).font(Theme.body.weight(.medium)).foregroundStyle(Theme.ink)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(Theme.body.weight(.medium)).foregroundStyle(Theme.ink)
+                    if let detail { Text(detail).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
+                }
+                .multilineTextAlignment(.leading)
+                .padding(.vertical, detail == nil ? 0 : Theme.Space.s)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.inkTertiary)
                     .accessibilityHidden(true)

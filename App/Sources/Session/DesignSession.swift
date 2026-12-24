@@ -36,11 +36,14 @@ struct ToastMessage: Equatable, ExpressibleByStringInterpolation {
         case showFeature(UUID)
         /// Turn on finger drawing (the editor owns that setting).
         case drawWithFinger
+        /// Turn braces on in these steps, which lost them to another printer.
+        case keepBraces([UUID])
 
         var title: String {
             switch self {
             case .showFeature: "Show"
             case .drawWithFinger: "Draw with finger"
+            case .keepBraces: "Keep braces"
             }
         }
     }
@@ -58,8 +61,12 @@ struct ToastMessage: Equatable, ExpressibleByStringInterpolation {
     /// Only info dismisses itself.
     var dismissesItself: Bool { kind == .info }
 
-    /// Seconds on screen: at least 4, longer for long text (about 15 characters a second).
-    var duration: Double { max(4, Double(text.count) / 15) }
+    /// Seconds on screen: at least 4, longer for long text (about 15 characters a second), and long enough to
+    /// think about something to keep.
+    var duration: Double {
+        if case .keepBraces? = action { return 12 }
+        return max(4, Double(text.count) / 15)
+    }
 
     /// The step a failed-step banner is about.
     var failedFeature: UUID? { if case .showFeature(let id)? = action { id } else { nil } }
@@ -129,10 +136,22 @@ final class DesignSession {
     var hiddenBodies: Set<BodyRef> {
         get { document.hiddenBodies }
         set {
-            guard newValue != document.hiddenBodies else { return }
+            let changed = newValue.symmetricDifference(document.hiddenBodies)
+            guard !changed.isEmpty else { return }
             document.hiddenBodies = newValue
-            // Marks the file dirty so it saves; visibility doesn't change the model, so no recompute.
+            // Marks the file dirty so it saves.
             onDocumentChange?(document)
+            if supportsPassBy(changed) { recompute() }
+        }
+    }
+    /// Whether showing or hiding these bodies changes the model. Only fins and braces do that: what is hidden isn't
+    /// printed, so a Supports step after it makes nothing for it and needn't stand clear of it. Not for the step's
+    /// own fins: they show and hide for free.
+    private func supportsPassBy(_ bodies: Set<BodyRef>) -> Bool {
+        let steps = document.activeFeatures
+        return steps.indices.contains { i in
+            guard case .supports = steps[i].kind else { return false }
+            return bodies.contains { ref in steps[..<i].contains { $0.id == ref.feature } }
         }
     }
     var camera = Camera(target: Vec3(0, 0, 10), distance: 260)
@@ -153,6 +172,14 @@ final class DesignSession {
     var foundOverhangs: FoundOverhangs?
     /// What was picked in that step's panel, to be found on the part.
     var shownOverhangs = ShownOverhangs()
+    /// How the parts stand, for a Supports step with its braces off (see `findStanding`).
+    var standing: Standing?
+    /// The part of the print check that is shown falling over (see `showFall`).
+    var shownFall: TipVerdict.Part?
+    /// The last switch to another printer (see `choosePrinter`).
+    var printerSwitch: PrinterSwitch?
+    /// The step that opened to add braces: its panel starts with them. Until it closes.
+    var openedForBraces: (step: UUID, isFramed: Bool)?
     /// The document's file (nil until it has one: an unsaved Mac window).
     var fileURL: URL?
     /// The window this session's editor is in, to reach its document (see `DocumentNaming`).
@@ -333,6 +360,8 @@ final class DesignSession {
 
     func commitEdit() {
         shownOverhangs = ShownOverhangs()
+        openedForBraces = nil
+        shownFall = nil
         // Whatever starts next (a feature, a sketch, editing a step) replaces choosing a plane.
         choosingSketchPlane = false
         pendingSketchTool = nil
@@ -351,6 +380,7 @@ final class DesignSession {
 
     func cancelEdit() {
         shownOverhangs = ShownOverhangs()
+        openedForBraces = nil
         guard let edit = editing else { return }
         editing = nil
         sketchEditor = nil
@@ -429,6 +459,7 @@ final class DesignSession {
                 self.modelRevision += 1
                 self.measure?.dropStale(in: result)
                 self.reframeAfterRecompute(previousBodyCount: previousBodies)
+                self.announcePrinterSwitch()
                 self.announceFailures(previous: previousStatus)
             }
             // Typing since the last pass keeps it "recomputing" until that pause has passed too.
@@ -476,6 +507,7 @@ final class DesignSession {
             if case .sketch = feature.kind { editSketch(id) } else { beginEdit(id) }
         case .drawWithFinger:
             break  // handled by the editor, which owns the setting
+        case .keepBraces(let steps): keepBraces(steps)
         }
     }
 

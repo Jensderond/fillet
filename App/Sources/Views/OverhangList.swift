@@ -7,6 +7,8 @@ import SwiftUI
 struct OverhangList: View {
     @Bindable var session: DesignSession
     let rows: [SupportedOverhang]
+    /// Picked faces that need no fins here.
+    let settled: [SettledPick]
     let updating: Bool
     @State private var showsAll = false
     @Environment(\.touchTargets) private var touch
@@ -23,6 +25,10 @@ struct OverhangList: View {
                 Theme.select.opacity(0.2).frame(height: 1)
                 line(row)
             }
+            ForEach(settled) { pick in
+                Theme.select.opacity(0.2).frame(height: 1)
+                line(pick)
+            }
         }
         .background(Theme.selectSoft)
         .clipShape(shape)
@@ -35,7 +41,7 @@ struct OverhangList: View {
         let held = rows.count(where: \.isHeld), isAll = rows.allSatisfy(\.isOn)
         let noun = rows.count == 1 ? "overhang" : "overhangs"
         // With all of them on the summary above says how many aren't held; here it's their switches.
-        let title = held == rows.count ? "\(held) \(noun) held up" : isAll ? "\(rows.count) \(noun)" : "\(held) of \(rows.count) \(noun) held up"
+        let title = rows.isEmpty ? "\(settled.count) picked, \(settled.count == 1 ? "needs" : "need") no fins" : held == rows.count ? "\(held) \(noun) held up" : isAll ? "\(rows.count) \(noun)" : "\(held) of \(rows.count) \(noun) held up"
         return HStack(spacing: Theme.Space.m) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 16, weight: .semibold))
@@ -61,16 +67,35 @@ struct OverhangList: View {
     }
 
     private func line(_ row: SupportedOverhang) -> some View {
+        line(row.name, row.region, warns: row.problem != nil || row.hanging > 0, detail(row)) {
+            Toggle(row.name, isOn: Binding(get: { row.isOn }, set: { session.setSupported([row], $0) }))
+                .labelsHidden()
+                .tint(Theme.switchOn)
+                .accessibilityValue(row.isOn ? "Gets fins" : "No fins")
+        }
+    }
+
+    /// Off isn't something it can be: it was picked, or it isn't here.
+    private func line(_ pick: SettledPick) -> some View {
+        line(pick.name, pick.region, warns: false, Text(pick.reason)) {
+            Button("Drop") { session.drop(pick) }
+                .buttonStyle(InlineButtonStyle(tint: Theme.selectInk))
+                .frame(minHeight: Theme.Metrics.target(touch: touch))
+                .accessibilityLabel("Drop \(pick.name)")
+        }
+    }
+
+    private func line(_ name: String, _ region: SupportsReport.Region, warns: Bool, _ detail: Text, @ViewBuilder control: () -> some View) -> some View {
         HStack(spacing: Theme.Space.s) {
-            Button { session.show(ShownOverhangs(regions: [row.region])) } label: {
+            Button { session.show(ShownOverhangs(regions: [region])) } label: {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(row.name).font(Theme.body.weight(.medium)).foregroundStyle(Theme.ink)
+                    Text(name).font(Theme.body.weight(.medium)).foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.leading)
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
-                        if row.problem != nil || row.hanging > 0 {
+                        if warns {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn).accessibilityHidden(true)
                         }
-                        detail(row).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.leading)
+                        detail.foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.leading)
                     }
                     .font(Theme.caption)
                     .fixedSize(horizontal: false, vertical: true)
@@ -81,15 +106,12 @@ struct OverhangList: View {
             .buttonStyle(PressableStyle())
             .help("Show it on the part")
             .accessibilityHint("Shows it on the part")
-            Toggle(row.name, isOn: Binding(get: { row.isOn }, set: { session.setSupported([row], $0) }))
-                .labelsHidden()
-                .tint(Theme.switchOn)
-                .accessibilityValue(row.isOn ? "Gets fins" : "No fins")
+            control()
         }
         .padding(.horizontal, Theme.Space.m)
         .padding(.vertical, Theme.Space.xs)
-        .background(session.shownOverhangs.regions == [row.region] ? Theme.select.opacity(0.12) : .clear)
-        .automationFrame("overhang.\(row.name)")
+        .background(session.shownOverhangs.regions == [region] ? Theme.select.opacity(0.12) : .clear)
+        .automationFrame("overhang.\(name)")
     }
 
     /// "8 fins, 3.1 g", and what they don't reach: "40 mm² still hangs".

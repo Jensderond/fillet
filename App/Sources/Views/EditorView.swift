@@ -436,7 +436,8 @@ struct EditorContent: View {
         case .faces:
             if session.editingKind == "pressPull" { return ("\(pick) faces to move, or again to drop them", "hand.tap", "pick") }
             if session.editingKind == "texture" { return ("\(pick) faces to texture, or again to drop them", "hand.tap", "pick") }
-            if session.editingKind == "supports" { return ("\(pick) an underside, or its fins, to add or drop it", "hand.tap", "pick") }
+            // Not where there are only braces: no underside there needs fins.
+            if session.editingKind == "supports" { return session.isOnlyBracing ? nil : ("\(pick) an underside to add or drop its fins", "hand.tap", "pick") }
             return ("\(pick) faces to remove them", "hand.tap", "pick")
         case .singleFace: return ("\(pick) the face that should touch the bed", "hand.tap", "pick")
         case .bodies: return ("\(pick) bodies to add or remove them", "hand.tap", "pick")
@@ -686,7 +687,7 @@ struct ToolStrip: View {
                                    unavailable: session.showOverhangs ? nil : session.unavailableReason(.overhangs)) { session.showOverhangs.toggle() }
                         ToolButton("Supports", Supports.toolSymbol, active: session.editingKind == "supports",
                                    unavailable: session.unavailableReason(.supports), shortcut: "U",
-                                   detail: "thin fins under overhangs that snap off after printing") { session.startSupports() }
+                                   detail: "fins under overhangs and braces for what may tip over, to snap off after printing") { session.startSupports() }
                         ToolButton("Measure", "ruler", active: session.measure != nil,
                                    unavailable: session.measure != nil ? nil : session.measureUnavailableReason, shortcut: "I") { session.startMeasure() }
                         // A view, not a step: "on" in ink like Overhangs once it just cuts; orange

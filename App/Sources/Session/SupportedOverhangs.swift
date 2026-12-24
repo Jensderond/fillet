@@ -24,6 +24,17 @@ struct SupportedOverhang: Identifiable, Equatable {
     var isHeld: Bool { isOn && problem == nil && hanging == 0 }
 }
 
+/// A picked face that gets no fins of this step, and why it needs none.
+struct SettledPick: Identifiable, Equatable {
+    var id: Int
+    /// "Side at 8 mm", or as in the list of overhangs.
+    var name: String
+    var reason: String
+    /// Leans out too little for an overhang, so it is looked at from the side.
+    var isSteep: Bool
+    var region: SupportsReport.Region
+}
+
 /// What the step's panel points out on the part: overhangs, or places without a fin.
 struct ShownOverhangs: Equatable {
     var regions: [SupportsReport.Region] = []
@@ -107,7 +118,11 @@ extension DesignSession {
                 .min { regions[$0].center.distance(to: piece.center) < regions[$1].center.distance(to: piece.center) }
         }
         let made = Dictionary(grouping: (report?.regions ?? []).filter { !$0.isSettled }) { whole($0) ?? -1 }
-        return regions.enumerated().map { i, region in
+        // Picked ones that another step holds have a line of their own (``settledPicks``).
+        let held = s.faces.isEmpty ? [] : heldRegions
+        return regions.enumerated().filter { i, region in
+            made[i] != nil || !held.contains { $0.body == region.body && !Set($0.faces).isDisjoint(with: region.faces) }
+        }.map { i, region in
             let isOn = s.faces.isEmpty || picked[region.body].map { !$0.isDisjoint(with: region.faces) } == true
             var row = SupportedOverhang(id: i, name: names[i], region: region, isOn: isOn)
             guard isOn, isCurrent, report != nil else { return row }
@@ -150,11 +165,83 @@ extension DesignSession {
                 return own < least + (most - least) / 3 ? low : own > most - (most - least) / 3 ? high : "middle"
             }
             let sides = [side({ $0.center.y }, "front", "back"), side({ $0.center.x }, "left", "right")].compactMap(\.self)
-            return sides.isEmpty ? "\(names[i]) (\((twins.firstIndex(of: i) ?? 0) + 1))" : "\(names[i]), \(sides.joined(separator: " "))"
+            if sides.isEmpty { return "\(names[i]) (\((twins.firstIndex(of: i) ?? 0) + 1))" }
+            return "\(names[i]), \(Set(sides) == ["middle"] ? "middle" : sides.joined(separator: " "))"
         }
     }
 
+    /// The picked faces that need no fins of this step: too steep for it, or held by another step. In a
+    /// list of what is picked they'd be missed.
+    var settledPicks: [SettledPick] {
+        guard let s = editingSupports, !s.faces.isEmpty, !isEditedSupportsUpdating, let report = supportsReport(editing?.feature) else { return [] }
+        let held = heldRegions
+        let bed = model.bodies.compactMap { $0.shape.bounds?.min.z }.min() ?? 0
+        var picks = zip(held, overhangNames(held)).map { region, name in
+            SettledPick(id: 0, name: name, reason: heldBy(region), isSteep: false, region: region)
+        }
+        for body in model.bodies.map(\.ref) {
+            for face in (report.steep[body] ?? []).sorted() {
+                guard let info = model.bodyBefore(body)?.shape.faceInfoIfValid(face) else { continue }
+                let lowest = info.boundsMin.z
+                let region = SupportsReport.Region(body: body, faces: [face], area: info.area, center: info.centroid, lowest: lowest,
+                                                   outcome: .leftOut(.gradual))
+                picks.append(SettledPick(id: 0, name: "Side at \(ExprField.format(((lowest - bed) * 10).rounded() / 10)) mm",
+                                         reason: "Steep enough to print without fins", isSteep: true, region: region))
+            }
+        }
+        return picks.enumerated().map { i, pick in
+            var pick = pick
+            pick.id = i
+            return pick
+        }
+    }
+
+    /// The overhangs that an earlier step holds, each once: between that step's fins they are in strips.
+    private var heldRegions: [SupportsReport.Region] {
+        var whole: [SupportsReport.Region] = []
+        for part in supportsReport(editing?.feature)?.regions ?? [] where part.outcome == .leftOut(.held) {
+            guard let i = whole.firstIndex(where: { $0.body == part.body && $0.heldBy == part.heldBy && !Set($0.faces).isDisjoint(with: part.faces) }) else {
+                whole.append(part)
+                continue
+            }
+            if part.area > whole[i].area { whole[i].center = part.center }
+            whole[i].faces = Set(whole[i].faces + part.faces).sorted()
+            whole[i].area += part.area
+            whole[i].lowest = min(whole[i].lowest, part.lowest)
+        }
+        return whole.filter { $0.area > 4 }
+    }
+
+    /// "Held up by Supports 1 already".
+    private func heldBy(_ region: SupportsReport.Region) -> String {
+        "Held up by \(region.heldBy.flatMap { document.feature($0)?.name } ?? "another step") already"
+    }
+
+    /// On "All overhangs", the ones that an earlier step holds.
+    var heldBefore: (title: String, detail: String, regions: [SupportsReport.Region])? {
+        guard editingSupports?.faces.isEmpty == true else { return nil }
+        let held = heldRegions
+        let steps = Set(held.compactMap(\.heldBy)).compactMap { document.feature($0)?.name }.sorted()
+        guard !held.isEmpty else { return nil }
+        return ("\(held.count) \(held.count == 1 ? "overhang is" : "overhangs are") held already",
+                "By the fins of \(steps.isEmpty ? "another step" : steps.formatted(.list(type: .and)))", held)
+    }
+
     // MARK: Switching them
+
+    /// Drops a picked face that needs no fins. The other picks stay as they are.
+    func drop(_ pick: SettledPick) {
+        guard var s = editingSupports, let infos = model.bodyBefore(pick.region.body)?.shape.faceInfos else { return }
+        for i in pick.region.faces where infos.indices.contains(i) {
+            if let at = position(of: FaceRef(body: pick.region.body, signature: FaceSignature(infos[i])), in: s.faces) { s.faces.remove(at: at) }
+        }
+        guard !s.faces.isEmpty else {
+            message = Self.lastOverhang
+            return
+        }
+        shownOverhangs = ShownOverhangs()
+        updateEditing { $0.kind = .supports(s) }
+    }
 
     /// Gives overhangs fins or takes them away. From "All overhangs" the others stay as they are.
     func setSupported(_ overhangs: [SupportedOverhang], _ on: Bool) {
@@ -186,8 +273,10 @@ extension DesignSession {
         let body = BodyRef(bodyID), rows = supportedOverhangs
         if model.body(body)?.isSupport == true {
             guard body.feature == editing?.feature else { message = "These fins are from another step. Edit that one to change them."; return }
-            // Fins that are tied together go together, with all they hold.
             guard let report = supportsReport(body.feature), let piece = report.piece(ofFace: index) else { return }
+            // Dropping one would take the whole frame along, which nobody expects from a tap.
+            guard !report.pieces[piece].isBrace else { message = Self.brace; return }
+            // Fins that are tied together go together, with all they hold.
             let held = report.regions(heldBy: piece).map { report.regions[$0] }
             setSupported(rows.filter { $0.isOn && !Set($0.made).isDisjoint(with: held) }, false)
         } else if let row = overhang(on: body, displayedFace: index, near: hit?.point, among: rows) {
@@ -199,6 +288,8 @@ extension DesignSession {
             toggleEditingFace(body: body, displayedFace: index, single: false)
         }
     }
+
+    static let brace: ToastMessage = "That's a brace, to keep the part upright. Set Braces to Off in the panel to print without them."
 
     /// The overhang a face of a part belongs to; a long face can have several, then the nearest.
     func overhang(on body: BodyRef, displayedFace index: Int, near point: Vec3?, among rows: [SupportedOverhang]) -> SupportedOverhang? {
@@ -232,6 +323,11 @@ extension DesignSession {
             return
         }
         shownOverhangs = shown
+        // A side that is too steep to be an overhang shows from beside the part, not from below.
+        if shown.regions.contains(where: { region in settledPicks.contains { $0.isSteep && $0.region == region } }) {
+            lookUp(at: around.center, size: shown.regions.map(\.area).max()?.squareRoot() ?? 0, pitch: 0.2)
+            return
+        }
         if let open = shownPatches.map(\.bounds).reduce(nil, { $0?.union($1) ?? $1 }) as Bounds3? {
             lookUp(at: open.center, size: open.size.length)
         } else {

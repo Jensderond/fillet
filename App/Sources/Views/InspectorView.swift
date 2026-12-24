@@ -10,6 +10,12 @@ struct InspectorView: View {
     /// Whether this inspector carries Finish sketch (the floating bar has it otherwise).
     var showsSketchFooter = true
     @State private var fields = PanelFields()
+    @State private var position = ScrollPosition(edge: .top)
+
+    /// What the panel is about: something else starts at its top, not where the last one was scrolled to.
+    private var subject: String {
+        session.measure != nil ? "measure" : session.pickMode == .section ? "section" : session.editing?.feature.uuidString ?? "design"
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,6 +44,8 @@ struct InspectorView: View {
             // scroll indicator flashes on opening a step for forms whose last row ends at the edge.
             // (Nothing floats over the form: a cue drawn on top would cover a live field.)
             .scrollEdgeFade()
+            .scrollPosition($position)
+            .onChange(of: subject) { position.scrollTo(edge: .top) }
             .modifier(KeepsFieldInView(fields: fields))
             .scrollIndicatorsFlash(onAppear: true)
             .scrollIndicatorsFlash(trigger: session.editingFeature?.id)
@@ -258,7 +266,7 @@ struct FeatureInspector: View {
         case .hole(let h): HoleInspector(hole: h, evaluator: ev, set: { set(.hole($0)) }, applyPreset: { session.applyHolePreset($0) })
         case .pressPull(let p): PressPullInspector(session: session, pressPull: p)
         case .texture(let t): TextureInspector(session: session, texture: t)
-        case .supports(let s): SupportsInspector(session: session, supports: s)
+        case .supports(let s): SupportsInspector(session: session, supports: s).id(feature.id)
         case .primitive(let p): primitive(p)
         case .combine(let c): combine(c)
         case .move(let m): move(m)
@@ -877,7 +885,7 @@ extension FeatureKind {
         case .shell: "Hollows a body"
         case .pressPull: "Moves faces in or out"
         case .texture(let t): "\(TextureCatalog.pattern(t.pattern)?.displayName ?? t.pattern.rawValue) surface texture"
-        case .supports: "Snap-off fins under overhangs"
+        case .supports: "Snap-off fins and braces"
         case .primitive(let p): "\(p.kind.rawValue.capitalized) solid"
         case .combine: "Joins, cuts or intersects bodies"
         case .move: "Moves and rotates bodies"

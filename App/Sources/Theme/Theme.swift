@@ -315,7 +315,7 @@ struct PanelSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
             if let title {
-                Text(title).font(Theme.sectionTitle).foregroundStyle(Theme.ink)
+                Text(title).font(Theme.sectionTitle).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             }
             content
         }
