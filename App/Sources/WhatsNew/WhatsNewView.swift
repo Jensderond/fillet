@@ -165,7 +165,7 @@ private struct WhatsNewEntry: View {
             if let setupCommand { CopyCommandButton(command: setupCommand) }
             #endif
         }
-        Link(destination: Self.guide.appending(path: "guides/\(item.guide)/")) {
+        Link(destination: URL(string: Self.guide + item.guidePath)!) {
             Text("Read the guide").frame(minHeight: Theme.Metrics.button(touch: Theme.Metrics.prefersTouch))
         }
         .buttonStyle(InlineButtonStyle(tint: Theme.filletInk))
@@ -173,7 +173,7 @@ private struct WhatsNewEntry: View {
     }
 
     /// The user guide (`site/`).
-    private static let guide = URL(string: "https://fillet.jsdr.dev")!
+    private static let guide = "https://fillet.jsdr.dev"
 }
 
 /// A picture on the icon's engineering paper, ruled like the splash.

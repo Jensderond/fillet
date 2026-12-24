@@ -197,11 +197,19 @@ struct WhatsNewItemTests {
         FileManager.default.fileExists(atPath: root.appending(path: path).path)
     }
 
+    /// The headings of a page of the guide, as the site links to them.
+    private static func sections(of guide: String) throws -> [String] {
+        try String(contentsOf: root.appending(path: "site/src/content/guides/\(guide).mdx"), encoding: .utf8)
+            .split(separator: "\n").filter { $0.hasPrefix("## ") || $0.hasPrefix("### ") }
+            .map { line in line.drop { $0 == "#" || $0 == " " }.lowercased().filter { $0.isLetter || $0.isNumber || " -".contains($0) }.replacing(" ", with: "-") }
+    }
+
     @Test(arguments: WhatsNewItem.all)
-    func isComplete(_ item: WhatsNewItem) {
+    func isComplete(_ item: WhatsNewItem) throws {
         #expect(!item.title.isEmpty && !item.text.isEmpty && !item.pictureDescription.isEmpty && !item.platforms.isEmpty)
         #expect(Self.exists("App/Resources/Assets.xcassets/WhatsNew/\(item.picture).imageset/Contents.json"))
         #expect(Self.exists("site/src/content/guides/\(item.guide).mdx"))
+        if let section = item.section { #expect(try Self.sections(of: item.guide).contains(section), "\(section)") }
         if case .openExample(let name) = item.action {
             #expect(Self.exists("App/Resources/Examples/\(name).fillet"))
         }
@@ -218,5 +226,14 @@ struct WhatsNewItemTests {
         let model = await ModelEvaluator().evaluate(try Document(data: Data(contentsOf: file)))
         #expect(model.status.values.allSatisfy { if case .failed = $0 { false } else { true } })
         #expect(model.bodies.contains { $0.isSupport })
+    }
+
+    /// Without its braces the gate would fall over, and the print check says that they hold it.
+    @Test func theBracesExampleStaysUpright() async throws {
+        let file = Self.root.appending(path: "App/Resources/Examples/Castle gate with braces.fillet")
+        let model = await ModelEvaluator().evaluate(try Document(data: Data(contentsOf: file)))
+        #expect(model.status.values.allSatisfy { if case .failed = $0 { false } else { true } })
+        let verdict = model.tipVerdict(of: model.bodies)
+        #expect(verdict.open.isEmpty && verdict.held.first?.stance.risk == .likely)
     }
 }

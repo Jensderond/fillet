@@ -30,6 +30,13 @@ struct WhatsNewPictures {
         }
     }
 
+    @Test func braces() async throws {
+        let scene = try await scene("App/Resources/Examples/Castle gate with braces.fillet")
+        try write("braces") { dark in
+            try part(scene, yaw: 50, pitch: 14, zoom: 1.1, isDark: dark)
+        }
+    }
+
     /// `Benchmarks/supports/hook.js` without its fins, next to the commands that make it. First:
     /// `fillet run Benchmarks/supports/hook.js -o build/whats-new/hook.fillet`.
     @Test func filletCommand() async throws {

@@ -22,9 +22,12 @@ public struct WhatsNewItem: Identifiable, Equatable, Sendable {
     public let action: Action
     /// The page of the guide about it, as in `site/src/content/guides/<guide>.mdx`.
     public let guide: String
+    /// The heading on that page to start at, as its link has it: `my-print-keeps-falling-over`. Nil for the top.
+    public let section: String?
 
     public init(id: String, version: Version, platforms: Set<WhatsNew.Platform> = [.iPad, .mac], title: String, text: String,
-                picture: String, pictureDescription: String, action: Action, guide: String) {
+                picture: String, pictureDescription: String, action: Action, guide: String,
+                section: String? = nil) {
         self.id = id
         self.version = version
         self.platforms = platforms
@@ -34,7 +37,11 @@ public struct WhatsNewItem: Identifiable, Equatable, Sendable {
         self.pictureDescription = pictureDescription
         self.action = action
         self.guide = guide
+        self.section = section
     }
+
+    /// Where the guide tells more, from its root.
+    public var guidePath: String { "/guides/\(guide)/" + (section.map { "#" + $0 } ?? "") }
 
     /// Everything the notice has told, a release at a time.
     ///
@@ -49,6 +56,13 @@ public struct WhatsNewItem: Identifiable, Equatable, Sendable {
     /// The tests check that the picture, the example and the page of the guide are there. To see the
     /// notice before the version is bumped, see "What's new" in the README.
     public static let all: [WhatsNewItem] = [
+        WhatsNewItem(
+            id: "braces", version: Version("0.12.0")!,
+            title: "Braces for parts that fall over",
+            text: "The print check now warns when a tall, thin part may tip over while it prints. Supports can lean braces against it, in a frame made to snap off by hand. That is calculated, not tried in a print yet.",
+            picture: "braces",
+            pictureDescription: "A toy castle gate on two thin legs, with green braces against both sides of each leg.",
+            action: .openExample("Castle gate with braces"), guide: "supports", section: "my-print-keeps-falling-over"),
         WhatsNewItem(
             id: "supports", version: Version("0.11.0")!,
             title: "Snap-off supports",
